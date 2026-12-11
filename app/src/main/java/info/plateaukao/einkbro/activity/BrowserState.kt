@@ -19,7 +19,7 @@ import info.plateaukao.einkbro.view.viewControllers.StatusbarViewController
 class BrowserState {
     var isWebApp: Boolean = false
     lateinit var ebWebView: EBWebView
-    val isWebViewInitialized: Boolean get() = ::ebWebView.isInitialized
+    val isWebViewInitialized: Boolean get() = ::ebWebView.isInitialized && !ebWebView.isWebViewDestroyed
     lateinit var binding: MainActivityLayout
 
     var currentAlbumController: AlbumController? = null

@@ -133,7 +133,7 @@ class IntentDispatchDelegate(
                 initSavedTabs()
                 val searchedKeyword = intent.getStringExtra(SearchManager.QUERY).orEmpty()
                 if (state.currentAlbumController != null && config.ai.isExternalSearchInSameTab) {
-                    state.ebWebView.loadUrl(searchedKeyword)
+                    updateAlbum(searchedKeyword)
                 } else {
                     addAlbum("", searchedKeyword, true)
                 }
@@ -164,7 +164,7 @@ class IntentDispatchDelegate(
                         sentKeyword
                     )
                 if (state.currentAlbumController != null && config.ai.isExternalSearchInSameTab) {
-                    state.ebWebView.loadUrl(url)
+                    updateAlbum(url)
                 } else {
                     addAlbum("", url, true)
                 }
@@ -185,7 +185,7 @@ class IntentDispatchDelegate(
                 val url =
                     if (BrowserUnit.isURL(text)) text else externalSearchViewModel.generateSearchUrl(text)
                 if (state.currentAlbumController != null && config.ai.isExternalSearchInSameTab) {
-                    state.ebWebView.loadUrl(url)
+                    updateAlbum(url)
                 } else {
                     addAlbum("", url, true)
                 }
@@ -206,7 +206,7 @@ class IntentDispatchDelegate(
                 initSavedTabs()
                 val url = externalSearchViewModel.generateSearchUrl(text)
                 if (state.currentAlbumController != null && config.ai.isExternalSearchInSameTab) {
-                    state.ebWebView.loadUrl(url)
+                    updateAlbum(url)
                 } else {
                     addAlbum("", url, true)
                 }

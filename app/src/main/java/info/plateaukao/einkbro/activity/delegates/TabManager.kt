@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
 import info.plateaukao.einkbro.R
 import info.plateaukao.einkbro.activity.BrowserState
 import info.plateaukao.einkbro.activity.isSameOriginAs
@@ -46,11 +47,15 @@ class TabManager(
     private val addHistoryAction: (String, String) -> Unit,
     private val adFilterProvider: () -> AdFilter,
     private val updateLanguageLabel: () -> Unit,
+    private val isActivityForeground: () -> Boolean = {
+        activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+    },
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val uiHandler: Handler = Handler(Looper.getMainLooper()),
 ) {
     private var preloadedWebView: EBWebView? = null
     private val dialogManager: DialogManager by lazy { DialogManager(activity) }
 
-    private val uiHandler = Handler(Looper.getMainLooper())
     private val saveAlbumInfoRunnable = Runnable { updateSavedAlbumInfo() }
 
     fun destroyPreloadedWebView() {
@@ -201,6 +206,7 @@ class TabManager(
         val lazy = controller as? LazyAlbumController ?: return controller
         val webView = (preloadedWebView?.also { it.updateUserAgentString() }
             ?: createWebView()).apply {
+            if (lazy.incognito) incognito = true
             setOnTouchListener(createTouchListener(this))
         }
         maybeCreateNewPreloadWebView(true, webView)
@@ -320,10 +326,18 @@ class TabManager(
     }
 
     /**
-     * Rebuilds the tab whose WebView lost its renderer (see
-     * EBWebViewClient.onRenderProcessGone). A fresh EBWebView takes over the dead
-     * one's Album, so the tab keeps its slot and title in the tab list, and its URL
-     * is loaded again. Returns false when [crashed] is not a tab of this container.
+     * Handles a tab whose WebView lost its renderer (see
+     * EBWebViewClient.onRenderProcessGone).
+     *
+     * - When the tab is active and the activity is in the foreground, swaps in a
+     *   fresh EBWebView under the same Album, reloads its URL (with a crash-loop
+     *   guard), and shows the reload toast.
+     * - When the activity is backgrounded or the tab is in the background, parks
+     *   the tab as a [LazyAlbumController] without creating a new WebView or
+     *   showing a toast; the active tab is materialized on the next onResume via
+     *   [recoverDeferredCurrentTab], and background tabs on next activation.
+     *
+     * Returns false when [crashed] is not a tab of this container.
      */
     // Album id -> time of its last renderer-crash recovery. Per tab, because one
     // renderer serves every tab, so a single kill legitimately lands here once per
@@ -338,17 +352,40 @@ class TabManager(
         }
         if (browserContainer.indexOf(crashed) < 0) return false
 
+        val album = crashed.album
+        val wasCurrent = state.currentAlbumController === crashed
+        val isForeground = isActivityForeground()
+        val savedUrl = crashed.albumUrl.ifBlank { crashed.initAlbumUrl }
+
+        if (!wasCurrent || !isForeground) {
+            val lazy = LazyAlbumController(
+                title = crashed.albumTitle,
+                url = savedUrl,
+                albumCallback = activity as? AlbumCallback,
+                existingAlbum = album,
+                incognito = crashed.incognito,
+            ).apply {
+                isTranslatePage = crashed.isTranslatePage
+                isAIPage = crashed.isAIPage
+            }
+            browserContainer.replace(crashed, lazy)
+            if (wasCurrent) {
+                state.currentAlbumController = lazy
+            }
+            (crashed.parent as? ViewGroup)?.removeView(crashed)
+            crashed.destroy()
+            updateSavedAlbumInfo()
+            return true
+        }
+
         // A page that kills its renderer on every load (chrome://crash, or one that
         // reliably exhausts memory) would otherwise reload itself forever; after a
         // quick second death the tab comes back empty instead.
-        val album = crashed.album
-        val now = System.currentTimeMillis()
+        val now = clock()
         val lastRecovery = crashRecoveryTimes[album.id] ?: 0L
-        val reloadUrl = if (now - lastRecovery > CRASH_LOOP_WINDOW_MS) {
-            crashed.albumUrl.ifBlank { crashed.initAlbumUrl }
-        } else ""
+        val reloadUrl = if (now - lastRecovery > CRASH_LOOP_WINDOW_MS) savedUrl else ""
         crashRecoveryTimes[album.id] = now
-        val wasCurrent = state.currentAlbumController === crashed
+
         val replacement = (preloadedWebView?.also { it.updateUserAgentString() }
             ?: createWebView()).apply {
             incognito = crashed.incognito
@@ -366,20 +403,40 @@ class TabManager(
             adFilterProvider().setupWebView(replacement)
         }
 
-        if (wasCurrent) {
-            // The dead tab must not be deactivated or compared against by showAlbum.
-            state.currentAlbumController = null
-            showAlbum(replacement)
-            if (reloadUrl.isNotEmpty()) replacement.loadUrl(reloadUrl)
-        } else {
-            replacement.deactivate()
-            // Load on next activation, the same way a restored background tab does.
-            album.isLoaded = false
-            replacement.initAlbumUrl = reloadUrl
-            updateSavedAlbumInfo()
+        // The dead tab must not be deactivated or compared against by showAlbum.
+        state.currentAlbumController = null
+        showAlbum(replacement)
+        if (reloadUrl.isNotEmpty()) {
+            replacement.loadUrl(reloadUrl)
+            EBToast.show(activity, R.string.page_crashed_reloading)
         }
-        EBToast.show(activity, R.string.page_crashed_reloading)
         return true
+    }
+
+    /**
+     * Materializes the active tab if its renderer died while the activity was
+     * backgrounded (see [recoverCrashedTab]). When [loadUrl] is true, the saved
+     * URL is loaded (subject to the crash-loop guard); pass false when the caller
+     * is about to load a different URL immediately.
+     */
+    fun recoverDeferredCurrentTab(loadUrl: Boolean = true): EBWebView? {
+        val lazy = state.currentAlbumController as? LazyAlbumController ?: return null
+        if (browserContainer.indexOf(lazy) < 0) return null
+
+        val album = lazy.album
+        val reloadUrl = if (loadUrl) {
+            val now = clock()
+            val lastRecovery = crashRecoveryTimes[album.id] ?: 0L
+            crashRecoveryTimes[album.id] = now
+            if (now - lastRecovery > CRASH_LOOP_WINDOW_MS) lazy.initAlbumUrl else ""
+        } else ""
+
+        lazy.initAlbumUrl = reloadUrl
+        val replacement = materializeIfNeeded(lazy) as EBWebView
+        replacement.resumeTimers()
+        state.currentAlbumController = null
+        showAlbum(replacement)
+        return replacement
     }
 
     fun removeCurrentAlbum() {
@@ -449,7 +506,12 @@ class TabManager(
 
     fun updateAlbum(url: String?) {
         if (url == null) return
-        (state.currentAlbumController as EBWebView).loadUrl(url)
+        val webView = if (state.currentAlbumController is LazyAlbumController) {
+            recoverDeferredCurrentTab(loadUrl = false) ?: return
+        } else {
+            state.currentAlbumController as? EBWebView ?: return
+        }
+        webView.loadUrl(url)
         updateTitle()
         updateSavedAlbumInfo()
     }

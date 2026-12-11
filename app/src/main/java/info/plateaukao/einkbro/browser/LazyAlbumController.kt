@@ -3,18 +3,22 @@ package info.plateaukao.einkbro.browser
 import info.plateaukao.einkbro.view.Album
 
 /**
- * A restored-but-never-opened tab. It shows its saved title in the tab list
- * but owns no WebView; TabManager creates the real EBWebView on first
- * activation and adopts this controller's [Album] so the tab keeps its
- * identity in the list. This keeps a cold start with N saved tabs from
- * constructing N Chromium WebViews before the first frame.
+ * A tab without a live WebView — either restored from the previous session or
+ * parked after its renderer died while backgrounded. It keeps its [Album]
+ * (slot, title, favicon) in the tab list; TabManager creates the real EBWebView
+ * on activation/resume and hands this controller's [Album] over to it.
  */
 class LazyAlbumController(
     title: String,
     url: String,
     albumCallback: AlbumCallback?,
+    existingAlbum: Album? = null,
+    val incognito: Boolean = false,
 ) : AlbumController {
-    override val album: Album = Album(this, albumCallback)
+    override val album: Album = existingAlbum?.also {
+        it.attachController(this)
+        it.isLoaded = false
+    } ?: Album(this, albumCallback)
 
     override var albumTitle: String = title
         set(value) {
