@@ -36,6 +36,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import info.plateaukao.einkbro.data.remote.SharedHttpClient
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.koin.core.component.KoinComponent
@@ -152,7 +153,7 @@ class BrowserToolsImpl(
     // ── Page source (network-level) ─────────────────────────────────────
 
     private val sourceClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        SharedHttpClient.default.newBuilder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .build()

@@ -1,12 +1,15 @@
 package info.plateaukao.einkbro.search.suggestion
 
+import info.plateaukao.einkbro.data.remote.SharedHttpClient
 import okhttp3.HttpUrl
+import okhttp3.OkHttpClient
 import okhttp3.ResponseBody
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 
-class GoogleSuggestionsRepository : SearchSuggestionsRepository {
-    private val okHttpClient: okhttp3.OkHttpClient by lazy { okhttp3.OkHttpClient() }
+class GoogleSuggestionsRepository(
+    private val okHttpClient: OkHttpClient = SharedHttpClient.default,
+) : SearchSuggestionsRepository {
 
     // https://suggestqueries.google.com/complete/search?output=toolbar&hl={language}&q={query}
     private fun createQueryUrl(query: String, language: String): HttpUrl = HttpUrl.Builder()

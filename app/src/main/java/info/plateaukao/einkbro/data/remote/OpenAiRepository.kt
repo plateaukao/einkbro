@@ -45,13 +45,15 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 
-class OpenAiRepository : KoinComponent {
+class OpenAiRepository(
+    baseClient: OkHttpClient = SharedHttpClient.default,
+) : KoinComponent {
 
     private val config: ConfigManager by inject()
 
     private val apiKey: String = config.ai.gptApiKey
 
-    private val client = OkHttpClient.Builder()
+    private val client = baseClient.newBuilder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)

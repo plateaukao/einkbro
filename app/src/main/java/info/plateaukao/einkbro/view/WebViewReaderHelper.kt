@@ -9,6 +9,8 @@ import info.plateaukao.einkbro.unit.HelperUnit.loadAssetFile
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -25,8 +27,12 @@ class WebViewReaderHelper(
     // disabling vertical read knows to leave reader mode entirely rather than
     // fall back to the horizontal reader view the user hadn't asked for.
     private var verticalActivatedReaderMode = false
-    private val smartReaderScope = CoroutineScope(Dispatchers.Main)
+    private val smartReaderScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var readerRequest = 0
+
+    fun destroy() {
+        smartReaderScope.cancel()
+    }
 
     fun toggleVerticalRead() {
         isVerticalRead = !isVerticalRead

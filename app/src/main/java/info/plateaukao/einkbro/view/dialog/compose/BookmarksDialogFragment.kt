@@ -31,12 +31,13 @@ import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DragHandle
+import info.plateaukao.einkbro.view.compose.icons.outlined.DragHandle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +53,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.vectorResource
-import com.google.accompanist.drawablepainter.rememberDrawablePainter
+import info.plateaukao.einkbro.view.compose.rememberDrawablePainter
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -362,12 +363,22 @@ fun BookmarkList(
 
 
                 ReorderableItem(reorderableLazyGridState, key = bookmark.id) { isDragging ->
+                    val faviconVersion = bookmarkViewModel.faviconVersion.value
+                    val faviconBitmap by produceState(
+                        initialValue = bookmarkViewModel.getCachedFavicon(bookmark),
+                        key1 = bookmark.url,
+                        key2 = faviconVersion,
+                    ) {
+                        if (value == null || faviconVersion > 0) {
+                            value = bookmarkViewModel.getFaviconAsync(bookmark)
+                        }
+                    }
                     if (isGridView) {
                         // Restore LTR for grid item content (text, icons)
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             BookmarkGridItem(
                                 bookmark = bookmark,
-                                bitmap = remember(bookmark.url, bookmarkViewModel.faviconVersion.value) { bookmarkViewModel.getFavicon(bookmark) },
+                                bitmap = faviconBitmap,
                                 isPressed = isPressed || isDragging,
                                 shouldShowDragHandle = shouldShowDragHandle,
                                 iconDragModifier = if (shouldShowDragHandle) Modifier.draggableHandle() else Modifier,
@@ -428,7 +439,7 @@ fun BookmarkList(
                     } else {
                         BookmarkItem(
                             bookmark = bookmark,
-                            bitmap = remember(bookmark.url, bookmarkViewModel.faviconVersion.value) { bookmarkViewModel.getFavicon(bookmark) },
+                            bitmap = faviconBitmap,
                             isPressed = isPressed || isDragging,
                             shouldShowDragHandle = shouldShowDragHandle,
                             dragModifier = Modifier.draggableHandle(),

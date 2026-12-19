@@ -3,6 +3,7 @@ package info.plateaukao.einkbro.search.suggestion
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
+import info.plateaukao.einkbro.data.remote.SharedHttpClient
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -17,9 +18,9 @@ import okhttp3.ResponseBody
  * a URL builder rather than a full repository implementation.
  */
 class OpenSearchSuggestionsRepository(
+    private val okHttpClient: OkHttpClient = SharedHttpClient.default,
     private val buildUrl: (String) -> HttpUrl,
 ) : SearchSuggestionsRepository {
-    private val okHttpClient: OkHttpClient by lazy { OkHttpClient() }
     private val json = Json { ignoreUnknownKeys = true }
 
     @Throws(Exception::class)

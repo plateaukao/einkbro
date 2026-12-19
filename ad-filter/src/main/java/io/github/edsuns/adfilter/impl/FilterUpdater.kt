@@ -9,7 +9,6 @@ import io.github.edsuns.adblockclient.AdBlockClient
 import io.github.edsuns.adfilter.DownloadState
 import io.github.edsuns.adfilter.Filter
 import io.github.edsuns.adfilter.util.Checksum
-import io.github.edsuns.net.HttpRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +21,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import timber.log.Timber
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
@@ -137,14 +140,65 @@ internal class FilterUpdater(
 
     private fun fetch(id: String, url: String): ByteArray? {
         Timber.v("Start download: $url $id")
-        val request = HttpRequest(url).timeout(10000).get()
-        if (request.isBadStatus) {
-            Timber.v("Failed to download (${request.status}): $url $id")
-            return null
+        var currentUrl = url
+        var redirects = 0
+        while (redirects <= MAX_REDIRECTS) {
+            val conn = (URL(currentUrl).openConnection() as? HttpURLConnection) ?: return null
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = HTTP_TIMEOUT_MS
+            conn.readTimeout = HTTP_TIMEOUT_MS
+            conn.requestMethod = "GET"
+            try {
+                val status = conn.responseCode
+                if (status in 300..399) {
+                    val location = conn.getHeaderField("Location") ?: return null
+                    currentUrl = URL(URL(currentUrl), location).toString()
+                    redirects++
+                    continue
+                }
+                if (status !in 200..299) {
+                    Timber.v("Failed to download ($status): $url $id")
+                    return null
+                }
+                val rawBytes = conn.inputStream.use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read < 0) break
+                        total += read
+                        if (total > MAX_FILTER_BYTES) {
+                            Timber.w("Filter list exceeded size limit ($MAX_FILTER_BYTES bytes): $url $id")
+                            return null
+                        }
+                        out.write(buf, 0, read)
+                    }
+                    out.toByteArray()
+                }
+                val charset = parseCharset(conn.contentType)
+                return if (charset == StandardCharsets.UTF_8) rawBytes
+                else String(rawBytes, charset).toByteArray(StandardCharsets.UTF_8)
+            } finally {
+                conn.disconnect()
+            }
         }
-        // convert to UTF-8 if needed
-        return if (request.encoding == StandardCharsets.UTF_8) request.bodyBytes
-        else request.body.toByteArray()
+        Timber.v("Too many redirects: $url $id")
+        return null
+    }
+
+    private fun parseCharset(contentType: String?): Charset {
+        if (contentType.isNullOrBlank()) return StandardCharsets.UTF_8
+        val match = CHARSET_REGEX.find(contentType) ?: return StandardCharsets.UTF_8
+        return runCatching { Charset.forName(match.groupValues[1].trim().trim('"')) }
+            .getOrDefault(StandardCharsets.UTF_8)
+    }
+
+    companion object {
+        private const val HTTP_TIMEOUT_MS = 10_000
+        private const val MAX_REDIRECTS = 5
+        private const val MAX_FILTER_BYTES = 20L * 1024 * 1024
+        private val CHARSET_REGEX = Regex("charset=([^;\\s]+)", RegexOption.IGNORE_CASE)
     }
 
     private fun persistFilterData(id: String, rawBytes: ByteArray): Int {

@@ -17,6 +17,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -47,9 +48,15 @@ data class DriveFileMeta(val id: String, val name: String, val modifiedTime: Str
 /** The stored refresh token was revoked or expired; the user must sign in again. */
 class DriveReauthRequiredException : Exception()
 
-class GoogleDriveRepository : KoinComponent {
+class GoogleDriveRepository(
+    baseClient: OkHttpClient = SharedHttpClient.default,
+) : KoinComponent {
     private val config: ConfigManager by inject()
-    private val client = OkHttpClient()
+    private val client = baseClient.newBuilder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .build()
     private val json = Json { ignoreUnknownKeys = true }
 
     val isConfigured: Boolean get() = !BuildConfig.DRIVE_OAUTH_CLIENT_ID.startsWith("REPLACE")

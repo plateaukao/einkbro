@@ -10,6 +10,7 @@ import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import info.plateaukao.einkbro.EinkBroApplication
 import info.plateaukao.einkbro.preference.ConfigManager
 import info.plateaukao.einkbro.browser.EBWebViewClient
 import info.plateaukao.einkbro.unit.BrowserUnit
@@ -108,6 +109,7 @@ class WebViewConfigApplier(
                 saveFormData = config.browser.autoFillForm
             }
         }
+        EinkBroApplication.markChromiumInitialized()
         webView.webViewClient.enableAdBlock(config.browser.adBlock)
         toggleCookieSupport(config.browser.cookies)
         applyAutoplayBlocker()

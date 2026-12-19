@@ -186,9 +186,10 @@ elements[i].style.color='white';
         }
 
         val uri = fileUri ?: return
-        CoroutineScope(Dispatchers.IO).launch {
+        val appContext = context.applicationContext
+        coroutineScope.launch(Dispatchers.IO) {
             try {
-                EpubManager(context).saveTocChanges(uri, remainingOriginalIndices)
+                EpubManager(appContext).saveTocChanges(uri, remainingOriginalIndices)
             } catch (e: Exception) {
                 Log.e("EpubReaderView", "Failed to save TOC changes", e)
             }

@@ -11,6 +11,7 @@ import info.plateaukao.einkbro.database.FaviconInfo
 import info.plateaukao.einkbro.unit.FaviconCandidates.Candidate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import info.plateaukao.einkbro.data.remote.SharedHttpClient
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -28,9 +29,12 @@ import java.util.concurrent.TimeUnit
  * Here the host and the icon candidates come from the same document, so the
  * association can't drift.
  */
-class FaviconFetcher(private val bookmarkManager: BookmarkManager) {
+class FaviconFetcher(
+    private val bookmarkManager: BookmarkManager,
+    baseClient: OkHttpClient = SharedHttpClient.default,
+) {
 
-    private val client = OkHttpClient.Builder()
+    private val client = baseClient.newBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .build()

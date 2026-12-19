@@ -11,9 +11,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Looper
 import android.preference.PreferenceManager
-import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -29,6 +27,7 @@ import info.plateaukao.einkbro.preference.ConfigManager
 import info.plateaukao.einkbro.search.suggestion.SearchSuggestionViewModel
 import info.plateaukao.einkbro.data.remote.GoogleDriveRepository
 import info.plateaukao.einkbro.data.remote.InstapaperRepository
+import info.plateaukao.einkbro.data.remote.SharedHttpClient
 import info.plateaukao.einkbro.service.TtsManager
 import info.plateaukao.einkbro.service.TtsNotificationManager
 import info.plateaukao.einkbro.service.WebSpeechHandler
@@ -73,12 +72,13 @@ class EinkBroApplication : Application() {
 
     private val myModule = module {
         single<CoroutineScope> { appScope }
+        single { SharedHttpClient.default }
         single { config }
         single { sp }
         single { BookmarkManager(androidContext()) }
-        single { info.plateaukao.einkbro.unit.FaviconFetcher(get()) }
+        single { info.plateaukao.einkbro.unit.FaviconFetcher(get(), get()) }
         single { einkImageCache }
-        single { info.plateaukao.einkbro.userscript.UserScriptManager(androidContext()) }
+        single { info.plateaukao.einkbro.userscript.UserScriptManager(androidContext(), get()) }
         single { RecordRepository() }
         single { AdBlock(androidContext()) }
         single { Javascript(androidContext()) }
@@ -86,8 +86,8 @@ class EinkBroApplication : Application() {
         single { ttsManager }
         single { TtsNotificationManager(androidContext()) }
         single { WebSpeechHandler(androidContext()) }
-        single { InstapaperRepository() }
-        single { GoogleDriveRepository() }
+        single { InstapaperRepository(get()) }
+        single { GoogleDriveRepository(get()) }
         single { SearchSuggestionViewModel() }
         viewModel { TranslationViewModel(get(), get()) }
         viewModel { TtsViewModel(get(), get(), get()) }
@@ -218,43 +218,66 @@ class EinkBroApplication : Application() {
                 // Add the channel
                 createNotificationChannel(channel)
             }
-            // Check if notification permission is granted
-            if (ContextCompat.checkSelfPermission(
+            // Check if notification permission is granted (required on Android 13+).
+            val canNotify = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(
                     this@EinkBroApplication,
                     Manifest.permission.POST_NOTIFICATIONS
                 ) == PackageManager.PERMISSION_GRANTED
-            ) {
+            if (canNotify) {
                 val notification = builder.build()
                 cancel(notificationId)
                 notify(notificationId, notification)
-            } else {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    ActivityCompat.requestPermissions(
-                        (this@EinkBroApplication as BrowserActivity),
-                        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                        1
-                    )
-                }
             }
         }
     }
 
-    // This snippet borrow from mihon
-    // https://github.com/mihonapp/mihon/blob/81871a34694c8e408d907731292b7266c5b993cc/app/src/main/java/eu/kanade/tachiyomi/App.kt#L231
+    // Chromium's BuildInfo/ApkInfo reads getPackageName() once during initial WebView
+    // bootstrap to populate the X-Requested-With header. Once chromiumInitialized is
+    // marked true after the first WebView finishes configuring, this becomes a single
+    // volatile read with zero stack-trace overhead. Before then, inspect only the
+    // calling thread (never Looper.mainLooper from another thread, which triggers ART
+    // safepoint pauses).
     override fun getPackageName(): String {
-        try {
-            // Override the value passed as X-Requested-With in WebView requests
-            val stackTrace = Looper.getMainLooper().thread.stackTrace
-            val isChromiumCall = stackTrace.any { trace ->
-                trace.className.lowercase() in setOf("org.chromium.base.buildinfo", "org.chromium.base.apkinfo") &&
-                        trace.methodName.lowercase() in setOf("getall", "getpackagename", "<init>")
+        if (!chromiumInitialized && resolvingSpoofedPackage.get() != true) {
+            try {
+                for (trace in Throwable().stackTrace) {
+                    val cls = trace.className
+                    if ((cls.equals(CHROMIUM_BUILD_INFO, ignoreCase = true) ||
+                            cls.equals(CHROMIUM_APK_INFO, ignoreCase = true)) &&
+                        (trace.methodName.equals("getAll", ignoreCase = true) ||
+                            trace.methodName.equals("getPackageName", ignoreCase = true) ||
+                            trace.methodName == "<init>")
+                    ) {
+                        resolvingSpoofedPackage.set(true)
+                        return try {
+                            WebViewUtil.spoofedPackageName(applicationContext)
+                        } finally {
+                            resolvingSpoofedPackage.set(false)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
             }
-
-            if (isChromiumCall) return WebViewUtil.spoofedPackageName(applicationContext)
-        } catch (_: Exception) {
         }
 
         return super.getPackageName()
+    }
+
+    companion object {
+        private const val CHROMIUM_BUILD_INFO = "org.chromium.base.BuildInfo"
+        private const val CHROMIUM_APK_INFO = "org.chromium.base.ApkInfo"
+
+        @Volatile
+        private var chromiumInitialized = false
+
+        private val resolvingSpoofedPackage = object : ThreadLocal<Boolean>() {
+            override fun initialValue(): Boolean = false
+        }
+
+        fun markChromiumInitialized() {
+            chromiumInitialized = true
+        }
     }
 
 }

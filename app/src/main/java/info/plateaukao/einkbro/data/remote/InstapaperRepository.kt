@@ -8,9 +8,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.koin.core.component.KoinComponent
 
-class InstapaperRepository : KoinComponent {
-    
-    private val client = OkHttpClient()
+class InstapaperRepository(
+    private val client: OkHttpClient = SharedHttpClient.default,
+) : KoinComponent {
     
     suspend fun addUrl(
         url: String,

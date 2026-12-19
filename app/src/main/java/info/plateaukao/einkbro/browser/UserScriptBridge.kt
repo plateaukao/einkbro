@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import info.plateaukao.einkbro.data.remote.SharedHttpClient
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -39,7 +40,7 @@ class UserScriptBridge(
 ) : KoinComponent {
     private val userScriptManager: UserScriptManager by inject()
     private val coroutineScope: CoroutineScope by inject()
-    private val httpClient = OkHttpClient.Builder()
+    private val httpClient = SharedHttpClient.default.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .callTimeout(60, TimeUnit.SECONDS)

@@ -8,6 +8,7 @@ import info.plateaukao.einkbro.preference.EinkImageAdjustment
 import info.plateaukao.einkbro.preference.EinkImageMode
 import info.plateaukao.einkbro.unit.EinkImageCache
 import info.plateaukao.einkbro.unit.EinkImageProcessor
+import info.plateaukao.einkbro.data.remote.SharedHttpClient
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayInputStream
@@ -146,7 +147,7 @@ class EinkImageInterceptor(
         // close to what Chromium's own stack pays; a fresh HttpURLConnection
         // per request paid a new TLS handshake per image on many CDNs.
         private val httpClient by lazy {
-            OkHttpClient.Builder()
+            SharedHttpClient.default.newBuilder()
                 .connectTimeout(10, TimeUnit.SECONDS)
                 .readTimeout(10, TimeUnit.SECONDS)
                 .build()

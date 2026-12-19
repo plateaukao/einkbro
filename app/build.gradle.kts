@@ -305,7 +305,7 @@ dependencies {
     // compose
     // Compose Material Design
     implementation(libs.compose.material)
-    implementation(libs.compose.material.icons.extended)
+    implementation(libs.compose.material.icons.core)
 
     // Tooling support (Previews, etc.)
     debugImplementation(libs.compose.ui.tooling)
@@ -313,8 +313,6 @@ dependencies {
 
     // UI Tests
     androidTestImplementation(libs.compose.ui.test.junit4)
-
-    implementation(libs.accompanist.drawablepainter)
 
     // reorder lazylist
     implementation(libs.reorderable)

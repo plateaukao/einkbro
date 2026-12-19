@@ -1,10 +1,10 @@
 package info.plateaukao.einkbro.view.statusbar
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.VolumeUp
-import androidx.compose.material.icons.outlined.AccessTime
-import androidx.compose.material.icons.outlined.BatteryFull
-import androidx.compose.material.icons.outlined.Wifi
+import info.plateaukao.einkbro.view.compose.icons.automirrored.outlined.VolumeUp
+import info.plateaukao.einkbro.view.compose.icons.outlined.AccessTime
+import info.plateaukao.einkbro.view.compose.icons.outlined.BatteryFull
+import info.plateaukao.einkbro.view.compose.icons.outlined.Wifi
 import androidx.compose.ui.graphics.vector.ImageVector
 import info.plateaukao.einkbro.R
 

@@ -6,8 +6,8 @@ import android.content.pm.PackageManager
 import android.graphics.Point
 import android.view.ActionMode
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.RecordVoiceOver
+import info.plateaukao.einkbro.view.compose.icons.outlined.EditNote
+import info.plateaukao.einkbro.view.compose.icons.outlined.RecordVoiceOver
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat

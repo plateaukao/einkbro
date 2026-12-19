@@ -31,7 +31,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.outlined.Public
+import info.plateaukao.einkbro.view.compose.icons.outlined.Public
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -63,7 +63,7 @@ import info.plateaukao.einkbro.view.compose.themedItemShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
+import info.plateaukao.einkbro.data.remote.SharedHttpClient
 import okhttp3.Request
 import org.koin.android.ext.android.inject
 
@@ -249,7 +249,7 @@ class UserScriptListActivity : LocaleAwareComponentActivity() {
     }
 
     private fun fetchScript(url: String): String? = try {
-        OkHttpClient().newCall(Request.Builder().url(url).build()).execute().use { resp ->
+        SharedHttpClient.default.newCall(Request.Builder().url(url).build()).execute().use { resp ->
             resp.body?.string()
         }
     } catch (e: Exception) {

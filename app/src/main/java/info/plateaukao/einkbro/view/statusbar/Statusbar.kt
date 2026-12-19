@@ -18,11 +18,11 @@ import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.VolumeOff
-import androidx.compose.material.icons.automirrored.outlined.VolumeUp
-import androidx.compose.material.icons.outlined.BatteryFull
-import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.material.icons.outlined.WifiOff
+import info.plateaukao.einkbro.view.compose.icons.automirrored.outlined.VolumeOff
+import info.plateaukao.einkbro.view.compose.icons.automirrored.outlined.VolumeUp
+import info.plateaukao.einkbro.view.compose.icons.outlined.BatteryFull
+import info.plateaukao.einkbro.view.compose.icons.outlined.Wifi
+import info.plateaukao.einkbro.view.compose.icons.outlined.WifiOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect

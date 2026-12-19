@@ -60,10 +60,6 @@ android {
     namespace = "io.github.edsuns.adblockclient"
 }
 
-ext {
-    timber = "4.7.1"
-}
-
 dependencies {
     implementation fileTree(dir: "libs", include: ["*.jar"])
     implementation libs.androidx.core.ktx

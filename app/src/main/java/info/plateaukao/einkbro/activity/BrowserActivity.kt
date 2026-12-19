@@ -185,7 +185,11 @@ open class BrowserActivity : FragmentActivity(), BrowserController {
         get() = browserState.fabImageViewController
         set(value) { browserState.fabImageViewController = value }
 
-    private val keyHandler: KeyHandler by lazy { KeyHandler(this, ebWebView, config) }
+    private val keyHandlerLazy = lazy { KeyHandler(this, ebWebView, config) }
+    private val keyHandler: KeyHandler by keyHandlerLazy
+    private var downloadReceiverRegistered = false
+    private val adBlockCheckRunnable = Runnable { checkAdBlockerList() }
+    private val menuPrewarmRunnable = Runnable { MenuDialogFragment.prewarm(this) }
     private val dialogManager: DialogManager by lazy { DialogManager(this) }
     private val gestureHandler: GestureHandler by lazy { GestureHandler { dispatch(it) } }
     private val toolbarActionHandler: ToolbarActionHandler by lazy { ToolbarActionHandler(this) { dispatch(it) } }
@@ -940,10 +944,10 @@ open class BrowserActivity : FragmentActivity(), BrowserController {
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestNotificationPermission()
         } else {
-            binding.root.postDelayed({ checkAdBlockerList() }, 1000)
+            binding.root.postDelayed(adBlockCheckRunnable, 1000)
         }
 
-        binding.root.postDelayed({ MenuDialogFragment.prewarm(this) }, 1500)
+        binding.root.postDelayed(menuPrewarmRunnable, 1500)
     }
 
     private fun initDownloadReceiver() {
@@ -958,6 +962,7 @@ open class BrowserActivity : FragmentActivity(), BrowserController {
             IntentFilter(ACTION_DOWNLOAD_COMPLETE),
             ContextCompat.RECEIVER_EXPORTED
         )
+        downloadReceiverRegistered = true
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1029,15 +1034,21 @@ open class BrowserActivity : FragmentActivity(), BrowserController {
     }
 
     override fun onDestroy() {
+        binding.root.removeCallbacks(adBlockCheckRunnable)
+        binding.root.removeCallbacks(menuPrewarmRunnable)
         ttsViewModel.reset()
         tabManager.updateSavedAlbumInfo()
+        tabManager.destroyPreloadedWebView()
         if (config.clearWhenQuit && shouldRunClearService) startService(Intent(this, ClearService::class.java))
         browserContainer.clear()
         if (isTwoPaneControllerInitialized()) twoPaneController.destroy()
-        unregisterReceiver(downloadReceiver)
+        if (downloadReceiverRegistered) {
+            runCatching { unregisterReceiver(downloadReceiver) }
+            downloadReceiverRegistered = false
+        }
         config.unregisterOnSharedPreferenceChangeListener(preferenceChangeListener)
         chromeSetupDelegate.dispose()
-        keyHandler.dispose()
+        if (keyHandlerLazy.isInitialized()) keyHandler.dispose()
         super.onDestroy()
     }
 

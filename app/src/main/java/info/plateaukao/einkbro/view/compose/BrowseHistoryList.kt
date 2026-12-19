@@ -2,8 +2,6 @@ package info.plateaukao.einkbro.view.compose
 
 import android.graphics.Bitmap
 import android.graphics.Point
-import android.text.TextUtils
-import android.widget.TextView
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -25,9 +23,11 @@ import androidx.compose.material.IconButton
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowDownward
+import info.plateaukao.einkbro.view.compose.icons.outlined.ArrowDownward
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,7 +42,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import info.plateaukao.einkbro.R
 import info.plateaukao.einkbro.database.BookmarkManager
 import info.plateaukao.einkbro.database.Record
@@ -85,9 +84,19 @@ fun BrowseHistoryList(
         itemsIndexed(records) { index, record ->
             var boxPosition = remember { mutableStateOf(Offset.Zero) }
 
+            val bitmap by produceState(
+                initialValue = bookmarkManager?.getCachedFaviconBitmapBy(record.url),
+                key1 = record.url,
+                key2 = bookmarkManager,
+            ) {
+                if (value == null && bookmarkManager != null) {
+                    value = bookmarkManager.findFaviconBitmapByAsync(record.url)
+                }
+            }
+
             RecordItem(
                 record = record,
-                bitmap = remember(record.url) { bookmarkManager?.findFaviconBitmapBy(record.url) },
+                bitmap = bitmap,
                 modifier = Modifier
                     .pointerInput(record) {
                         detectTapGestures(
@@ -122,9 +131,18 @@ private fun ThumbnailHistoryGrid(
     ) {
         itemsIndexed(records) { _, record ->
             val boxPosition = remember { mutableStateOf(Offset.Zero) }
+            val bitmap by produceState(
+                initialValue = bookmarkManager?.getCachedFaviconBitmapBy(record.url),
+                key1 = record.url,
+                key2 = bookmarkManager,
+            ) {
+                if (value == null && bookmarkManager != null) {
+                    value = bookmarkManager.findFaviconBitmapByAsync(record.url)
+                }
+            }
             ThumbnailHistoryItem(
                 record = record,
-                bitmap = remember(record.url) { bookmarkManager?.findFaviconBitmapBy(record.url) },
+                bitmap = bitmap,
                 modifier = Modifier
                     .pointerInput(record) {
                         detectTapGestures(
@@ -248,38 +266,29 @@ private fun RecordItem(
                 .weight(1F)
                 .align(Alignment.CenterVertically)
         ) {
-            AndroidView(
+            MiddleEllipsisText(
+                text = record.title ?: "Unknown",
                 modifier = Modifier
+                    .fillMaxWidth()
                     .conditional(isTypeSuggestion) {
                         height(35.dp).padding(end = 5.dp)
                     },
-                factory = { context ->
-                    TextView(context).apply {
-                        textSize = if (isTypeSuggestion) 18.sp.value else 16.sp.value
-                        maxLines = 1
-                        ellipsize = TextUtils.TruncateAt.MIDDLE
-                    }
-                },
-                update = { it.text = record.title ?: "Unknown" }
+                fontSize = if (isTypeSuggestion) 18.sp else 16.sp,
+                color = MaterialTheme.colors.onBackground,
             )
             if (!isTypeSuggestion) {
                 Spacer(modifier = Modifier.height(1.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    AndroidView(
+                    MiddleEllipsisText(
+                        text = record.url,
                         modifier = Modifier
                             .weight(1F)
                             .align(Alignment.Top),
-                        factory = { context ->
-                            TextView(context).apply {
-                                textSize = 12.sp.value.toFloat()
-                                textAlignment = TextView.TEXT_ALIGNMENT_CENTER
-                                maxLines = 1
-                                ellipsize = TextUtils.TruncateAt.MIDDLE
-                            }
-                        },
-                        update = { it.text = record.url }
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colors.onBackground,
                     )
                     // alight to end of row
                     Text(

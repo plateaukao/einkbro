@@ -10,8 +10,10 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /** Returns only high-confidence exclusions. An uncertain or failed judgment leaves Readability alone. */
-class JevReaderRepository {
-    private val client = OkHttpClient.Builder()
+class JevReaderRepository(
+    baseClient: OkHttpClient = SharedHttpClient.default,
+) {
+    private val client = baseClient.newBuilder()
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
         .build()

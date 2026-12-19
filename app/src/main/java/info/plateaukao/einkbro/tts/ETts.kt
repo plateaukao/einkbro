@@ -3,6 +3,7 @@ package info.plateaukao.einkbro.tts
 import android.util.Log
 import info.plateaukao.einkbro.tts.entity.VoiceItem
 import okhttp3.Headers.Companion.toHeaders
+import info.plateaukao.einkbro.data.remote.SharedHttpClient
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -36,7 +37,7 @@ class ETts {
     }
 
     private val okHttpClient by lazy {
-        OkHttpClient.Builder()
+        SharedHttpClient.default.newBuilder()
             .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .connectTimeout(15, TimeUnit.SECONDS)

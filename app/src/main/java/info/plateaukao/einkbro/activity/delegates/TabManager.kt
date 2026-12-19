@@ -9,6 +9,8 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import info.plateaukao.einkbro.R
 import info.plateaukao.einkbro.activity.BrowserState
 import info.plateaukao.einkbro.activity.isSameOriginAs
@@ -148,8 +150,16 @@ class TabManager(
     }
 
     private fun updateTabPreview(newWebView: EBWebView, url: String) {
-        bookmarkManager.findFaviconBitmapBy(url)?.let {
-            newWebView.setAlbumCover(it)
+        val cached = bookmarkManager.getCachedFaviconBitmapBy(url)
+        if (cached != null) {
+            newWebView.setAlbumCover(cached)
+        } else if (bookmarkManager.hasFaviconFor(url)) {
+            activity.lifecycleScope.launch {
+                val bitmap = bookmarkManager.findFaviconBitmapByAsync(url) ?: return@launch
+                if (!newWebView.isWebViewDestroyed) {
+                    newWebView.setAlbumCover(bitmap)
+                }
+            }
         }
 
         val album = newWebView.album

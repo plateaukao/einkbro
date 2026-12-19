@@ -63,8 +63,11 @@ class BookmarkViewModel(private val bookmarkManager: BookmarkManager) : ViewMode
         }
     }
 
-    fun getFavicon(bookmark: Bookmark): Bitmap? =
-        bookmarkManager.findFaviconBitmapBy(bookmark.url)
+    fun getCachedFavicon(bookmark: Bookmark): Bitmap? =
+        bookmarkManager.getCachedFaviconBitmapBy(bookmark.url)
+
+    suspend fun getFaviconAsync(bookmark: Bookmark): Bitmap? =
+        bookmarkManager.findFaviconBitmapByAsync(bookmark.url)
 
     /** Re-fetches the site's icon and replaces the stored one; [onDone] gets whether one was found. */
     fun refreshFavicon(bookmark: Bookmark, onDone: (Boolean) -> Unit) {

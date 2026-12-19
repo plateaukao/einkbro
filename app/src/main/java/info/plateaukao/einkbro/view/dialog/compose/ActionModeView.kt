@@ -35,7 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.accompanist.drawablepainter.rememberDrawablePainter
+import info.plateaukao.einkbro.view.compose.rememberDrawablePainter
 import info.plateaukao.einkbro.view.compose.MyTheme
 import info.plateaukao.einkbro.view.data.MenuInfo
 import info.plateaukao.einkbro.view.compose.ebItemFrame

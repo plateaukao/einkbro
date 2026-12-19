@@ -12,9 +12,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Tab
-import androidx.compose.material.icons.outlined.TabUnselected
-import androidx.compose.material.icons.outlined.ViewStream
+import info.plateaukao.einkbro.view.compose.icons.outlined.Tab
+import info.plateaukao.einkbro.view.compose.icons.outlined.TabUnselected
+import info.plateaukao.einkbro.view.compose.icons.outlined.ViewStream
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier

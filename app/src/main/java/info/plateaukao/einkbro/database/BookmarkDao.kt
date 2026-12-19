@@ -338,9 +338,11 @@ class BookmarkManager(private val context: Context) : KoinComponent {
 
     init {
         coroutineScope.launch(Dispatchers.IO) {
-            if (BuildConfig.VERSION_NAME < "11.15.0") {
+            if (config.scrollFixList.isNotEmpty() ||
+                config.translateSiteList.isNotEmpty() ||
+                config.whiteBackgroundList.isNotEmpty()
+            ) {
                 convertConfigToDomainConfiguration()
-                config.version = BuildConfig.VERSION_NAME
             }
             migrateNinja4DbIfNeeded()
             faviconDomains.addAll(faviconDao.getAllDomains())
@@ -464,10 +466,42 @@ class BookmarkManager(private val context: Context) : KoinComponent {
         faviconDomains.addAll(domains)
     }
 
-    // Decoded bitmaps are cached per domain so repeated lookups return the same
-    // instance; Compose skipping and mutableStateOf equality rely on that.
-    // The domain set answers misses without I/O; a hit on an uncached domain is
-    // one single-row primary-key lookup (Room's executor, the caller blocks).
+    /** Pure in-memory cache hit for synchronous callers (e.g. Compose initial state). */
+    fun getCachedFaviconBitmapBy(url: String): Bitmap? {
+        val host = Uri.parse(url).host ?: return null
+        return faviconBitmapCache.get(host)
+    }
+
+    /** True if a favicon row is known to exist for [url]'s host. */
+    fun hasFaviconFor(url: String): Boolean {
+        val host = Uri.parse(url).host ?: return false
+        return faviconBitmapCache.get(host) != null || host in faviconDomains
+    }
+
+    /**
+     * Loads and decodes the favicon for [url] on [Dispatchers.IO] without blocking the main thread.
+     * Decoded bitmaps are cached per domain so repeated lookups return the same instance.
+     */
+    suspend fun findFaviconBitmapByAsync(url: String): Bitmap? {
+        val host = Uri.parse(url).host ?: return null
+        faviconBitmapCache.get(host)?.let { return it }
+        if (host !in faviconDomains) return null
+        return withContext(Dispatchers.IO) {
+            faviconBitmapCache.get(host)?.let { return@withContext it }
+            val info = faviconDao.findBy(host).firstOrNull()
+            if (info == null) {
+                faviconDomains.remove(host)
+                return@withContext null
+            }
+            val bitmap = info.getBitmap() ?: return@withContext null
+            faviconBitmapCache.put(host, bitmap)
+            bitmap
+        }
+    }
+
+    // Legacy synchronous entry point kept for background-thread callers (BookmarkRenderer,
+    // FaviconFetcher). UI/Compose callers should use getCachedFaviconBitmapBy +
+    // findFaviconBitmapByAsync instead.
     fun findFaviconBitmapBy(url: String): Bitmap? {
         val host = Uri.parse(url).host ?: return null
         faviconBitmapCache.get(host)?.let { return it }

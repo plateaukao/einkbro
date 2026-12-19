@@ -109,7 +109,17 @@ class BackupUnit(
         outputStream: java.io.OutputStream,
         categories: Set<BackupCategory>,
     ) {
-        val zos = ZipOutputStream(outputStream)
+        outputStream.use { out ->
+            ZipOutputStream(out).use { zos ->
+                writeBackupZipEntries(zos, categories)
+            }
+        }
+    }
+
+    private suspend fun writeBackupZipEntries(
+        zos: ZipOutputStream,
+        categories: Set<BackupCategory>,
+    ) {
 
         // Write manifest
         val manifest = JSONObject().apply {
@@ -284,9 +294,6 @@ class BackupUnit(
                 w.endArray()
             }
         }
-
-        zos.close()
-        outputStream.close()
     }
 
     /**
@@ -933,11 +940,11 @@ class BackupUnit(
     }
 
     private fun writeFileToZip(zos: ZipOutputStream, file: File, entryName: String) {
-        val fis = FileInputStream(file)
-        zos.putNextEntry(ZipEntry(entryName))
-        fis.copyTo(zos)
-        zos.closeEntry()
-        fis.close()
+        FileInputStream(file).use { fis ->
+            zos.putNextEntry(ZipEntry(entryName))
+            fis.copyTo(zos)
+            zos.closeEntry()
+        }
     }
 
     private fun writeDirectoryToZip(zos: ZipOutputStream, dir: File, zipPrefix: String) {
@@ -967,9 +974,9 @@ class BackupUnit(
 
     private fun writeStreamToFile(zis: ZipInputStream, file: File) {
         file.parentFile?.mkdirs()
-        val fos = FileOutputStream(file)
-        zis.copyTo(fos)
-        fos.close()
+        FileOutputStream(file).use { fos ->
+            zis.copyTo(fos)
+        }
     }
 
     fun importBookmarks(uri: Uri) {

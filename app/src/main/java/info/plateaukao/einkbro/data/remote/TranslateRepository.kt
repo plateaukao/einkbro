@@ -35,8 +35,9 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 
-class TranslateRepository : KoinComponent {
-    private val client = OkHttpClient()
+class TranslateRepository(
+    private val client: OkHttpClient = SharedHttpClient.default,
+) : KoinComponent {
     private val config: ConfigManager by inject()
     private val context: Context by inject()
 

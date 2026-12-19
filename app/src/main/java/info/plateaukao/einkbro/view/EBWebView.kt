@@ -97,7 +97,7 @@ open class EBWebView(
     private val bookmarkManager: BookmarkManager by inject()
     private val javascript: Javascript by inject()
     private val cookie: Cookie by inject()
-    private val coroutineScope: CoroutineScope by inject()
+    protected val coroutineScope: CoroutineScope by inject()
     private val faviconFetcher: FaviconFetcher by inject()
     private val userScriptManager: info.plateaukao.einkbro.userscript.UserScriptManager by inject()
 
@@ -586,8 +586,26 @@ open class EBWebView(
 
     private fun initAlbum() {
         album.albumTitle = context!!.getString(R.string.app_name)
-        bookmarkManager.findFaviconBitmapBy(albumUrl)?.let {
-            setAlbumCover(it)
+        applyFaviconCover(albumUrl)
+    }
+
+    private fun applyFaviconCover(targetUrl: String, clearIfMissing: Boolean = false) {
+        val cached = bookmarkManager.getCachedFaviconBitmapBy(targetUrl)
+        if (cached != null) {
+            setAlbumCover(cached)
+            return
+        }
+        if (clearIfMissing) {
+            album.setAlbumCover(null)
+        }
+        if (bookmarkManager.hasFaviconFor(targetUrl)) {
+            val expectedHost = Uri.parse(targetUrl).host
+            coroutineScope.launch(Dispatchers.Main) {
+                val bitmap = bookmarkManager.findFaviconBitmapByAsync(targetUrl) ?: return@launch
+                if (!isWebViewDestroyed && (expectedHost == null || expectedHost == committedHost || expectedHost == pendingRequestedHost)) {
+                    setAlbumCover(bitmap)
+                }
+            }
         }
     }
 
@@ -621,9 +639,7 @@ open class EBWebView(
         resetState()
         currentPageUrl = url
 
-        bookmarkManager.findFaviconBitmapBy(url)?.let {
-            setAlbumCover(it)
-        }
+        applyFaviconCover(url)
 
         settings.javaScriptEnabled = isJavascriptEnabled(url)
         applyImagePolicy(url)
@@ -672,9 +688,7 @@ open class EBWebView(
 
         val strippedUrl = BrowserUnit.stripUrlQuery(processedUrl)
 
-        bookmarkManager.findFaviconBitmapBy(strippedUrl)?.let {
-            setAlbumCover(it)
-        }
+        applyFaviconCover(strippedUrl)
 
         settings.javaScriptEnabled = isJavascriptEnabled(url)
         applyImagePolicy(strippedUrl)
@@ -775,7 +789,11 @@ open class EBWebView(
         redirectedFromHost = requested?.takeIf { it != host }
         committedHost = host
         verifiedCoverHost = null
-        album.setAlbumCover(host?.let { bookmarkManager.findFaviconBitmapBy(url) })
+        if (host != null) {
+            applyFaviconCover(url, clearIfMissing = true)
+        } else {
+            album.setAlbumCover(null)
+        }
     }
 
     /**
@@ -893,9 +911,15 @@ open class EBWebView(
 
     override fun destroy() {
         isWebViewDestroyed = true
+        readerHelper.destroy()
         userScriptBridgeJob.cancel()
         userScriptBridge?.clearTokens()
         chatWebInterface?.disposeAgent()
+        removeJavascriptInterface("androidApp")
+        removeJavascriptInterface("einkbroGM")
+        removeJavascriptInterface("einkbroStartPage")
+        removeJavascriptInterface("AndroidInterface")
+        webViewCallback = null
         stopLoading()
         onPause()
         clearHistory()

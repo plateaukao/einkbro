@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import info.plateaukao.einkbro.data.remote.SharedHttpClient
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.koin.core.component.KoinComponent
@@ -40,10 +41,12 @@ sealed class UpdateResult {
     data class Failed(val message: String) : UpdateResult()
 }
 
-class UserScriptManager(private val context: Context) : KoinComponent {
+class UserScriptManager(
+    private val context: Context,
+    private val httpClient: OkHttpClient = SharedHttpClient.default,
+) : KoinComponent {
     private val bookmarkManager: BookmarkManager by inject()
     private val coroutineScope: CoroutineScope by inject()
-    private val httpClient = OkHttpClient()
 
     private val userScriptDao get() = bookmarkManager.userScriptDao
     private val valueDao get() = bookmarkManager.userScriptValueDao

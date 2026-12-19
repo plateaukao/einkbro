@@ -13,8 +13,6 @@ import info.plateaukao.einkbro.browser.BrowserAction
 import info.plateaukao.einkbro.view.handlers.GestureHandler
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
-import java.util.Timer
-import java.util.TimerTask
 
 class TouchAreaViewController(
     private val binding: MainContentLayout,
@@ -221,16 +219,14 @@ class TouchAreaViewController(
         }
     }
 
+    private val hideHintRunnable = Runnable { hideTouchAreaHint() }
+
     private fun showTouchAreaHint() {
+        binding.root.removeCallbacks(hideHintRunnable)
         setHintVisible(touchAreaPageUp, true)
         setHintVisible(touchAreaPageDown, true)
         if (!config.touch.touchAreaHint) {
-            Timer("showTouchAreaHint", false)
-                .schedule(object : TimerTask() {
-                    override fun run() {
-                        hideTouchAreaHint()
-                    }
-                }, 1000)
+            binding.root.postDelayed(hideHintRunnable, 1000)
         }
     }
 
@@ -283,6 +279,7 @@ class TouchAreaViewController(
     }
 
     fun dispose() {
+        binding.root.removeCallbacks(hideHintRunnable)
         config.unregisterOnSharedPreferenceChangeListener(touchAreaChangeListener)
     }
 
