@@ -1,5 +1,7 @@
 package info.plateaukao.einkbro.userscript
 
+import java.util.concurrent.ConcurrentHashMap
+
 /**
  * Converts Tampermonkey `@match` / `@include` patterns to regexes and tests URLs.
  *
@@ -18,12 +20,15 @@ object UrlMatcher {
     fun isExcluded(url: String, excludePatterns: List<String>): Boolean =
         excludePatterns.any { includePattern(url, it) || matchPattern(url, it) }
 
-    private val matchCache = HashMap<String, Regex?>()
-    private val includeCache = HashMap<String, Regex>()
+    private class CompiledMatch(val regex: Regex?)
+
+    private val matchCache = ConcurrentHashMap<String, CompiledMatch>()
+    private val includeCache = ConcurrentHashMap<String, Regex>()
 
     private fun matchPattern(url: String, pattern: String): Boolean {
         if (pattern == "*" || pattern == "<all_urls>") return url.startsWith("http")
-        val regex = matchCache.getOrPut(pattern) { compileMatch(pattern) } ?: return false
+        val regex = matchCache.computeIfAbsent(pattern) { CompiledMatch(compileMatch(it)) }.regex
+            ?: return false
         return regex.matches(url)
     }
 
@@ -36,7 +41,7 @@ object UrlMatcher {
                 false
             }
         }
-        val regex = includeCache.getOrPut(pattern) { globToRegex(pattern) }
+        val regex = includeCache.computeIfAbsent(pattern) { globToRegex(it) }
         return regex.matches(url)
     }
 

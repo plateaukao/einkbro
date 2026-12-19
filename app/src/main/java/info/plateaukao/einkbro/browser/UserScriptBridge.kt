@@ -14,12 +14,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import info.plateaukao.einkbro.data.remote.SharedHttpClient
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import timber.log.Timber
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -44,6 +48,8 @@ class UserScriptBridge(
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .callTimeout(60, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .retryOnConnectionFailure(true)
         .build()
 
@@ -52,12 +58,18 @@ class UserScriptBridge(
     /** token -> script id, populated as shims are injected, cleared on each navigation. */
     private val tokens = ConcurrentHashMap<String, Long>()
 
+    /** "$token:$reqId" -> in-flight OkHttp call for GM_xmlhttpRequest abort() and cleanup. */
+    private val activeCalls = ConcurrentHashMap<String, Call>()
+
     fun registerToken(token: String, scriptId: Long) {
         tokens[token] = scriptId
     }
 
     fun clearTokens() {
         tokens.clear()
+        val pending = activeCalls.values.toList()
+        activeCalls.clear()
+        pending.forEach { runCatching { it.cancel() } }
     }
 
     /**
@@ -155,19 +167,28 @@ class UserScriptBridge(
                     httpClient
                 }
 
-                client.newCall(builder.build()).execute().use { resp ->
-                    val bodyText = resp.body?.string().orEmpty()
-                    val headerText = resp.headers.joinToString("\r\n") { "${it.first}: ${it.second}" }
+                val callKey = "$token:$reqId"
+                try {
+                    val result = executeWithValidatedRedirects(
+                        client = client,
+                        initialRequest = builder.build(),
+                        isAllowed = { targetUrl ->
+                            isWebUrl(targetUrl) && isConnectAllowed(scriptId, targetUrl)
+                        },
+                        onCallCreated = { call -> activeCalls[callKey] = call },
+                    )
                     val payload = JSONObject().apply {
                         put("readyState", 4)
-                        put("status", resp.code)
-                        put("statusText", resp.message)
-                        put("responseText", bodyText)
-                        put("response", bodyText)
-                        put("responseHeaders", headerText)
-                        put("finalUrl", resp.request.url.toString())
+                        put("status", result.status)
+                        put("statusText", result.statusText)
+                        put("responseText", result.bodyText)
+                        put("response", result.bodyText)
+                        put("responseHeaders", result.headersText)
+                        put("finalUrl", result.finalUrl)
                     }
                     deliverXhr(token, reqId, "load", payload.toString())
+                } finally {
+                    activeCalls.remove(callKey)
                 }
             } catch (e: java.io.InterruptedIOException) {
                 Log.w(TAG, "gmXhr timeout: ${e.message}")
@@ -179,6 +200,12 @@ class UserScriptBridge(
                 deliverXhrError(token, reqId, e.message ?: "request failed")
             }
         }
+    }
+
+    @JavascriptInterface
+    fun gmAbortXhr(token: String, reqId: String) {
+        if (scriptIdFor(token, "xmlhttpRequest") == null) return
+        activeCalls.remove("$token:$reqId")?.cancel()
     }
 
     private fun isConnectAllowed(scriptId: Long, url: String): Boolean {
@@ -230,6 +257,10 @@ class UserScriptBridge(
     @JavascriptInterface
     fun gmRegisterMenuCommand(token: String, caption: String, fnId: String) {
         if (scriptIdFor(token, "registerMenuCommand") == null) return
+        if (!SAFE_MENU_FN_ID_REGEX.matches(fnId)) {
+            Timber.w("gmRegisterMenuCommand rejected: invalid fnId")
+            return
+        }
         coroutineScope.launch(Dispatchers.Main) {
             if (scriptIdFor(token, "registerMenuCommand") == null) return@launch
             webView.registerUserScriptMenuCommand(caption, fnId)
@@ -239,6 +270,7 @@ class UserScriptBridge(
     @JavascriptInterface
     fun gmUnregisterMenuCommand(token: String, fnId: String) {
         if (scriptIdFor(token, "unregisterMenuCommand") == null) return
+        if (!SAFE_MENU_FN_ID_REGEX.matches(fnId)) return
         coroutineScope.launch(Dispatchers.Main) {
             if (scriptIdFor(token, "unregisterMenuCommand") == null) return@launch
             webView.unregisterUserScriptMenuCommand(fnId)
@@ -287,6 +319,109 @@ class UserScriptBridge(
 
     companion object {
         private const val TAG = "UserScriptBridge"
+        private const val MAX_XHR_REDIRECTS = 10
+        internal const val MAX_XHR_RESPONSE_BYTES = 20L * 1024 * 1024
+        internal val SAFE_MENU_FN_ID_REGEX = Regex("^[A-Za-z0-9_:.-]{1,128}$")
+
+        internal data class XhrResult(
+            val status: Int,
+            val statusText: String,
+            val bodyText: String,
+            val headersText: String,
+            val finalUrl: String,
+        )
+
+        /**
+         * Executes [initialRequest] while manually following HTTP redirects and re-checking
+         * [isAllowed] on every hop so a redirect cannot bypass `@connect`. Also strips
+         * `Authorization` and `Cookie` on cross-origin redirects and caps response size.
+         */
+        internal fun executeWithValidatedRedirects(
+            client: OkHttpClient,
+            initialRequest: Request,
+            isAllowed: (String) -> Boolean,
+            maxResponseBytes: Long = MAX_XHR_RESPONSE_BYTES,
+            onCallCreated: (Call) -> Unit = {},
+        ): XhrResult {
+            var currentRequest = initialRequest
+            var hops = 0
+            while (true) {
+                val call = client.newCall(currentRequest)
+                onCallCreated(call)
+                var nextRequest: Request? = null
+                var finalResult: XhrResult? = null
+                call.execute().use { resp ->
+                    val code = resp.code
+                    val location = resp.header("Location")
+                    if (location != null && code in setOf(301, 302, 303, 307, 308)) {
+                        if (hops >= MAX_XHR_REDIRECTS) {
+                            throw IOException("Too many redirects ($MAX_XHR_REDIRECTS)")
+                        }
+                        val nextHttpUrl = resp.request.url.resolve(location)
+                            ?: throw IOException("Invalid redirect location: $location")
+                        val nextUrlStr = nextHttpUrl.toString()
+                        if (!isAllowed(nextUrlStr)) {
+                            throw SecurityException("redirect target not in @connect allow-list: $nextUrlStr")
+                        }
+                        val prevUrl = resp.request.url
+                        val sameOrigin = prevUrl.scheme == nextHttpUrl.scheme &&
+                            prevUrl.host == nextHttpUrl.host &&
+                            prevUrl.port == nextHttpUrl.port
+
+                        val nextBuilder = currentRequest.newBuilder().url(nextHttpUrl)
+                        if (!sameOrigin) {
+                            nextBuilder.removeHeader("Authorization")
+                            nextBuilder.removeHeader("Cookie")
+                        }
+                        val preserveMethod = code == 307 || code == 308
+                        if (!preserveMethod && currentRequest.method != "GET" && currentRequest.method != "HEAD") {
+                            nextBuilder.method("GET", null)
+                            nextBuilder.removeHeader("Transfer-Encoding")
+                            nextBuilder.removeHeader("Content-Length")
+                            nextBuilder.removeHeader("Content-Type")
+                        }
+                        nextRequest = nextBuilder.build()
+                    } else {
+                        val bodyText = readBoundedResponseText(resp, maxResponseBytes)
+                        val headerText = resp.headers.joinToString("\r\n") { "${it.first}: ${it.second}" }
+                        finalResult = XhrResult(
+                            status = code,
+                            statusText = resp.message,
+                            bodyText = bodyText,
+                            headersText = headerText,
+                            finalUrl = resp.request.url.toString(),
+                        )
+                    }
+                }
+                if (finalResult != null) return finalResult!!
+                currentRequest = nextRequest!!
+                hops++
+            }
+        }
+
+        private fun readBoundedResponseText(resp: okhttp3.Response, maxBytes: Long): String {
+            val body = resp.body ?: return ""
+            val contentLength = body.contentLength()
+            if (contentLength > maxBytes) {
+                throw IOException("Response exceeded size limit ($maxBytes bytes)")
+            }
+            val charset = body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0L
+            body.byteStream().use { input ->
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > maxBytes) {
+                        throw IOException("Response exceeded size limit ($maxBytes bytes)")
+                    }
+                    out.write(buf, 0, n)
+                }
+            }
+            return out.toString(charset.name())
+        }
 
         /** True only for absolute http(s) URLs — the sole targets GM_openInTab may open. */
         fun isWebUrl(url: String): Boolean {

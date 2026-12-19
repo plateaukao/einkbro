@@ -293,11 +293,14 @@ object HelperUnit {
     private fun reExposeWithFilename(activity: Activity, uri: Uri): Uri? {
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) return null
         val displayName = queryDisplayName(activity, uri) ?: return null
-        val lower = displayName.lowercase()
+        val safeName = File(displayName.replace('\\', '/')).name
+        if (safeName.isBlank() || safeName == "." || safeName == "..") return null
+        val lower = safeName.lowercase()
         if (!lower.endsWith(".epub") && !lower.endsWith(".pdf")) return null
         return try {
-            val sharedDir = File(activity.cacheDir, "shared").apply { mkdirs() }
-            val target = File(sharedDir, displayName)
+            val sharedDir = File(activity.cacheDir, "shared").apply { mkdirs() }.canonicalFile
+            val target = File(sharedDir, safeName).canonicalFile
+            if (!target.path.startsWith(sharedDir.path + File.separator)) return null
             activity.contentResolver.openInputStream(uri)?.use { input ->
                 target.outputStream().use { output -> input.copyTo(output) }
             } ?: return null

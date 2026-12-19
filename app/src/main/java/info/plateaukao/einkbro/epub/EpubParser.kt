@@ -323,11 +323,15 @@ suspend fun epubParser(
     }
 
     // create it
-    File(epubTempExtractionLocation).mkdirs()
+    val extractRoot = File(epubTempExtractionLocation).apply { mkdirs() }.canonicalFile
+    val extractPrefix = extractRoot.path + File.separator
     files.forEach { (_, file) ->
-        // write file to temp location with relative path
+        // write file to temp location with relative path, rejecting any Zip Slip traversal
         val relativePath = file.absPath.substringAfter("$rootPath/")
-        val epubFile = File(epubTempExtractionLocation + File.separator + relativePath)
+        val epubFile = File(extractRoot, relativePath).canonicalFile
+        if (!epubFile.path.startsWith(extractPrefix)) {
+            return@forEach
+        }
         if (epubFile.parentFile?.exists() != true) {
             epubFile.parentFile?.mkdirs()
         }

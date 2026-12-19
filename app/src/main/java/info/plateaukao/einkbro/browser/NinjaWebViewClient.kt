@@ -245,6 +245,9 @@ class EBWebViewClient(
         // document now (see injectUserScripts) — clearing on every call would wipe the
         // menu commands those scripts already registered without re-registering them.
         url?.let { u ->
+            if (u != ChatWebInterface.CHAT_PAGE_URL) {
+                ebWebView.detachAiPage()
+            }
             if (u != lastUserScriptUrl) {
                 ebWebView.userScriptMenuCommands.clear()
                 // Invalidate the previous document's GM capability tokens; the new
@@ -253,6 +256,8 @@ class EBWebViewClient(
                 // End any in-place translation session too: its getTranslation token was
                 // minted for the previous document and must not carry over to this one.
                 ebWebView.endTranslationSession()
+                ebWebView.endBlobDownloadSession()
+                ebWebView.resetPageUserInteraction()
                 lastUserScriptUrl = u
             }
             injectUserScripts(u, info.plateaukao.einkbro.userscript.RunAt.DOCUMENT_START)
@@ -292,6 +297,11 @@ class EBWebViewClient(
                         if (reg[$scriptId]) return;
                         reg[$scriptId] = true;
                         var s = document.createElement('script');
+                        var existing = document.querySelector('script[nonce]');
+                        if (existing) {
+                            var nonce = existing.nonce || existing.getAttribute('nonce');
+                            if (nonce) s.nonce = nonce;
+                        }
                         s.textContent = decodeURIComponent(escape(atob('$b64')));
                         (document.head || document.documentElement).appendChild(s);
                         s.parentNode && s.parentNode.removeChild(s);

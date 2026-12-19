@@ -167,11 +167,13 @@ class TwoPaneController(
 
     fun showSecondPaneWithData(data: String) {
         showSecondPane()
+        webView.detachAiPage()
         webView.loadData(data, "text/html", "utf-8")
     }
 
     fun showSecondPaneWithUrl(url: String) {
         showSecondPane()
+        webView.detachAiPage()
         webView.loadUrl(url)
     }
 
@@ -190,7 +192,7 @@ class TwoPaneController(
 
     fun hideSecondPane() {
         toggleTranslationWindow(false)
-        webView.isAIPage = false
+        webView.detachAiPage()
     }
 
     fun isSecondPaneDisplayed(): Boolean = twoPaneLayout.shouldShowSecondPane

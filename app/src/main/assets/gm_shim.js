@@ -37,22 +37,41 @@ if (typeof globalThis === 'undefined') {
     var GM_TOKEN = __GM_TOKEN__;
     var GM_INFO = __GM_INFO__;
 
-    // Shared per-page registry, keyed by script id, on a single hidden global.
+    // Shared per-page registry with callback maps kept private inside the closure so
+    // page scripts cannot read, enumerate, or overwrite registered XHR/menu callbacks.
     var hub = window.__einkbroGM;
     if (!hub) {
-        hub = window.__einkbroGM = {
-            xhrCallbacks: {},
-            menuCallbacks: {},
-            seq: 0,
+        var xhrCallbacks = Object.create(null);
+        var menuCallbacks = Object.create(null);
+        var seq = 0;
+        hub = {
+            nextSeq: function () {
+                return ++seq;
+            },
+            registerXhr: function (reqId, cb) {
+                if (reqId in xhrCallbacks) return false;
+                xhrCallbacks[reqId] = cb;
+                return true;
+            },
+            deleteXhr: function (reqId) {
+                delete xhrCallbacks[reqId];
+            },
+            registerMenu: function (fnId, fn) {
+                if (fnId in menuCallbacks) return false;
+                menuCallbacks[fnId] = fn;
+                return true;
+            },
+            deleteMenu: function (fnId) {
+                delete menuCallbacks[fnId];
+            },
             handleXhr: function (reqId, eventName, payload) {
-                var self = this;
                 // Dispatch asynchronously (macrotask). The native bridge delivers this
                 // synchronously via evaluateJavascript, which can run inside the same JS
                 // turn as a script's `new Promise(executor)` that called GM_xmlhttpRequest.
                 // Resolving that promise synchronously from within its own executor leaves
                 // it permanently pending in this WebView's V8 — so defer by a turn.
                 setTimeout(function () {
-                    var cb = self.xhrCallbacks[reqId];
+                    var cb = xhrCallbacks[reqId];
                     if (!cb) return;
                     var resp;
                     try { resp = JSON.parse(payload); } catch (e) { resp = {}; }
@@ -77,15 +96,25 @@ if (typeof globalThis === 'undefined') {
                         console.error('einkbro GM_xhr callback error', cbErr);
                     }
                     if (eventName === 'load' || eventName === 'error' || eventName === 'timeout') {
-                        delete self.xhrCallbacks[reqId];
+                        delete xhrCallbacks[reqId];
                     }
                 }, 0);
             },
             invokeMenu: function (fnId) {
-                var cb = this.menuCallbacks[fnId];
+                var cb = menuCallbacks[fnId];
                 if (cb) cb();
             }
         };
+        try {
+            Object.defineProperty(window, '__einkbroGM', {
+                value: Object.freeze(hub),
+                writable: false,
+                configurable: false,
+                enumerable: false
+            });
+        } catch (e) {
+            window.__einkbroGM = hub;
+        }
     }
 
     var bridge = window.einkbroGM;
@@ -141,15 +170,15 @@ if (typeof globalThis === 'undefined') {
     }
 
     function GM_xmlhttpRequest(details) {
-        var reqId = SCRIPT_ID + ':' + (++hub.seq);
-        hub.xhrCallbacks[reqId] = {
+        var reqId = SCRIPT_ID + ':' + hub.nextSeq();
+        hub.registerXhr(reqId, {
             onload: details.onload,
             onerror: details.onerror,
             ontimeout: details.ontimeout,
             onprogress: details.onprogress,
             onreadystatechange: details.onreadystatechange,
             responseType: details.responseType || ''
-        };
+        });
         var wire = {
             method: details.method || 'GET',
             url: details.url,
@@ -163,23 +192,26 @@ if (typeof globalThis === 'undefined') {
         try {
             bridge.gmXhr(GM_TOKEN, reqId, JSON.stringify(wire));
         } catch (e) {
-            delete hub.xhrCallbacks[reqId];
+            hub.deleteXhr(reqId);
             if (details.onerror) details.onerror({ error: String(e) });
         }
         return {
-            abort: function () { try { bridge.gmAbortXhr(GM_TOKEN, reqId); } catch (e) {} }
+            abort: function () {
+                hub.deleteXhr(reqId);
+                try { bridge.gmAbortXhr(GM_TOKEN, reqId); } catch (e) {}
+            }
         };
     }
 
     function GM_registerMenuCommand(caption, fn) {
-        var fnId = SCRIPT_ID + ':menu:' + (++hub.seq);
-        hub.menuCallbacks[fnId] = fn;
+        var fnId = SCRIPT_ID + ':menu:' + hub.nextSeq();
+        hub.registerMenu(fnId, fn);
         try { bridge.gmRegisterMenuCommand(GM_TOKEN, String(caption), fnId); } catch (e) {}
         return fnId;
     }
 
     function GM_unregisterMenuCommand(fnId) {
-        delete hub.menuCallbacks[fnId];
+        hub.deleteMenu(fnId);
         try { bridge.gmUnregisterMenuCommand(GM_TOKEN, fnId); } catch (e) {}
     }
 

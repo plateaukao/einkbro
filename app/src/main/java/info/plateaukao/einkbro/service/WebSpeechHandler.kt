@@ -3,6 +3,7 @@ package info.plateaukao.einkbro.service
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
@@ -63,6 +64,8 @@ class WebSpeechHandler(private val context: Context) : KoinComponent {
 
     private var speakJob: Job? = null
     private var webViewRef: WeakReference<EBWebView>? = null
+    @Volatile
+    private var lastOpenAiTtsElapsedMs: Long = 0L
 
     private val edgeVoices: List<VoiceItem> by lazy {
         try {
@@ -183,6 +186,16 @@ class WebSpeechHandler(private val context: Context) : KoinComponent {
                 val speed = (rate * 100).toInt().coerceIn(20, 300)
                 eTts.tts(resolveEdgeVoice(lang, voiceName), speed, text)
             } else {
+                // Guard paid OpenAI TTS against tight-loop or background abuse.
+                val wv = webViewRef?.get()
+                if (wv == null || !wv.isForeground) return@withContext null
+                val now = SystemClock.elapsedRealtime()
+                val elapsed = now - lastOpenAiTtsElapsedMs
+                if (lastOpenAiTtsElapsedMs > 0L && elapsed < OPENAI_TTS_MIN_INTERVAL_MS) {
+                    kotlinx.coroutines.delay(OPENAI_TTS_MIN_INTERVAL_MS - elapsed)
+                }
+                if (webViewRef?.get()?.isForeground != true) return@withContext null
+                lastOpenAiTtsElapsedMs = SystemClock.elapsedRealtime()
                 openAiRepository.tts(text)
             }
         }
@@ -307,6 +320,7 @@ class WebSpeechHandler(private val context: Context) : KoinComponent {
     companion object {
         private const val TAG = "WebSpeechHandler"
         private const val SYSTEM_TTS_INIT_TIMEOUT_MS = 5000L
+        private const val OPENAI_TTS_MIN_INTERVAL_MS = 1500L
         val UTTERANCE_ID_REGEX = Regex("^[0-9]{1,12}$")
     }
 }

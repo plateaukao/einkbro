@@ -351,6 +351,6 @@ class UserScriptManager(
 
     companion object {
         private const val TAG = "UserScriptManager"
-        private val requireCache = HashMap<String, String>()
+        private val requireCache = java.util.concurrent.ConcurrentHashMap<String, String>()
     }
 }

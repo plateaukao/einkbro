@@ -99,7 +99,18 @@ class ChatWebInterface(
     }
     private var agentToolsInitialized = false
 
+    @Volatile
+    private var activeOnChatPage: Boolean = true
+
+    fun markOnChatPage(onChatPage: Boolean) {
+        activeOnChatPage = onChatPage
+    }
+
+    private fun isAuthorizedOnMainThread(): Boolean =
+        activeOnChatPage && webView.url == CHAT_PAGE_URL
+
     companion object {
+        const val CHAT_PAGE_URL = "file:///android_asset/chat.html"
         private const val WEB_CONTENT_MESSAGE_SUFFIX = "\n this is the web content;"
         // Bulk workflows legitimately need many turns: filing 650 links page-by-page
         // is ~13 fetch+add rounds plus overhead. Each turn is one LLM call, so the
@@ -112,20 +123,26 @@ class ChatWebInterface(
 
     @JavascriptInterface
     fun sendMessage(message: String) {
+        if (!activeOnChatPage) return
         val chatGptActionInfo = createChatGptActionInfo(message)
         lifecycleScope.launch(Dispatchers.Main) {
+            if (!isAuthorizedOnMainThread()) return@launch
             sendMessageWithGptActionInfo(chatGptActionInfo)
         }
     }
 
     @JavascriptInterface
     fun getWebMetadata(): String {
+        if (!activeOnChatPage) return """{"title": "", "url": ""}"""
         return """{"title": "${escapeJsonString(webTitle)}", "url": "${escapeJsonString(webUrl)}"}"""
     }
 
     @JavascriptInterface
     fun openUrlInNewTab(url: String) {
+        if (!activeOnChatPage) return
+        if (!UserScriptBridge.isWebUrl(url)) return
         lifecycleScope.launch(Dispatchers.Main) {
+            if (!isAuthorizedOnMainThread()) return@launch
             jsHelper.openUrlInNewTab(url)
         }
     }
@@ -137,33 +154,38 @@ class ChatWebInterface(
 
     /** Synchronous by design: runs on the WebView's JS-bridge binder thread. */
     @JavascriptInterface
-    fun loadChatSessions(): String = runBlocking {
-        val result = JSONObject()
-        try {
-            bookmarkManager.getAllChatSessions().forEach { session ->
-                result.put(session.id, JSONObject().apply {
-                    put("id", session.id)
-                    put("title", session.title)
-                    put("created", session.created)
-                    put("lastUpdated", session.lastUpdated)
-                    put("webTitle", session.webTitle)
-                    put("webUrl", session.webUrl)
-                    put("messages", JSONArray(session.messages))
-                })
+    fun loadChatSessions(): String {
+        if (!activeOnChatPage) return "{}"
+        return runBlocking {
+            val result = JSONObject()
+            try {
+                bookmarkManager.getAllChatSessions().forEach { session ->
+                    result.put(session.id, JSONObject().apply {
+                        put("id", session.id)
+                        put("title", session.title)
+                        put("created", session.created)
+                        put("lastUpdated", session.lastUpdated)
+                        put("webTitle", session.webTitle)
+                        put("webUrl", session.webUrl)
+                        put("messages", JSONArray(session.messages))
+                    })
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "loadChatSessions failed")
             }
-        } catch (e: Exception) {
-            Timber.e(e, "loadChatSessions failed")
+            result.toString()
         }
-        result.toString()
     }
 
     @JavascriptInterface
     fun saveChatSession(sessionJson: String) {
+        if (!activeOnChatPage) return
         // Agent task transcripts (tool-call bubbles, progress lines) are working
         // output, not conversations to revisit — only real chat-with-web sessions
         // belong in the persisted history.
         if (agentMode) return
         lifecycleScope.launch(Dispatchers.IO) {
+            if (!activeOnChatPage) return@launch
             try {
                 val obj = JSONObject(sessionJson)
                 val id = obj.getString("id")
@@ -197,8 +219,9 @@ class ChatWebInterface(
      */
     @JavascriptInterface
     fun restoreChatSession(sessionId: String) {
-        if (agentMode) return
+        if (!activeOnChatPage || agentMode) return
         lifecycleScope.launch(Dispatchers.IO) {
+            if (!activeOnChatPage) return@launch
             try {
                 val session = bookmarkManager.getChatSessionById(sessionId) ?: return@launch
                 webTitle = session.webTitle
@@ -223,7 +246,9 @@ class ChatWebInterface(
 
     @JavascriptInterface
     fun deleteChatSession(sessionId: String) {
+        if (!activeOnChatPage) return
         lifecycleScope.launch(Dispatchers.IO) {
+            if (!activeOnChatPage) return@launch
             try {
                 bookmarkManager.deleteChatSession(sessionId)
             } catch (e: Exception) {
@@ -234,7 +259,9 @@ class ChatWebInterface(
 
     @JavascriptInterface
     fun deleteAllChatSessions() {
+        if (!activeOnChatPage) return
         lifecycleScope.launch(Dispatchers.IO) {
+            if (!activeOnChatPage) return@launch
             try {
                 bookmarkManager.deleteAllChatSessions()
             } catch (e: Exception) {

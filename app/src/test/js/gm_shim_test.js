@@ -54,4 +54,10 @@ vm.runInContext('(function(){ const {GM_getValue, GM_setValue} = api; ' +
     'if (GM_getValue("private") !== 42 || GM_setValue !== undefined) throw Error("grants"); ' +
     'var scriptLocal = true; }).call(window);', context);
 assert.equal(context.scriptLocal, undefined);
+// Verify callback registries are private (not readable/mutable on window.__einkbroGM)
+assert.equal(window.__einkbroGM.xhrCallbacks, undefined);
+assert.equal(window.__einkbroGM.menuCallbacks, undefined);
+assert.equal(typeof window.__einkbroGM.handleXhr, 'function');
+assert.equal(typeof window.__einkbroGM.invokeMenu, 'function');
+
 console.log('GM shim permission checks passed');

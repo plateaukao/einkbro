@@ -17,11 +17,12 @@
     };
 
     const CHUNK_SIZE = 50000;
+    const BLOB_TOKEN = __BLOB_TOKEN__;
 
     function streamBlobToAndroid(blob, fileName) {
         const reader = new FileReader();
         const mimeType = blob.type || 'application/octet-stream';
-        const downloadId = androidApp.beginBlobDownload(fileName || 'download', mimeType);
+        const downloadId = androidApp.beginBlobDownload(BLOB_TOKEN, fileName || 'download', mimeType);
         if (!downloadId) return;
         reader.onerror = function () {
             androidApp.onBlobDownloadError(downloadId, 'read_failed');

@@ -871,7 +871,7 @@
             if (msg.isUser) {
                 messageDiv.textContent = msg.content;
             } else {
-                messageDiv.innerHTML = marked.parse(msg.content);
+                messageDiv.innerHTML = sanitizeMarkdownHtml(marked.parse(msg.content));
                 EinkbroMermaid.renderBlocks(messageDiv);
             }
             
@@ -993,33 +993,58 @@
                 
                 console.log(`Session ${sessionId}: webUrl="${session.webUrl}", webTitle="${session.webTitle}", hasWebUrl=${hasWebUrl}`);
                 
-                let sessionHtml = `
-                    <div class="session-title">${session.title}</div>
-                    <div class="session-meta">${lastUpdated} • ${messageCount} messages</div>`;
-                
-                if (hasWebUrl) {
-                    sessionHtml += `
-                        <div class="session-web-info">
-                            <span class="web-icon">🔗</span>
-                            <span class="web-title">${session.webTitle || 'Web Page'}</span>
-                        </div>`;
-                }
-                
-                sessionHtml += `
-                    <div class="session-preview">${preview}</div>
-                    <div class="session-actions">`;
+                const titleDiv = document.createElement('div');
+                titleDiv.className = 'session-title';
+                titleDiv.textContent = session.title || '';
+                sessionDiv.appendChild(titleDiv);
+
+                const metaDiv = document.createElement('div');
+                metaDiv.className = 'session-meta';
+                metaDiv.textContent = `${lastUpdated} • ${messageCount} messages`;
+                sessionDiv.appendChild(metaDiv);
 
                 if (hasWebUrl) {
-                    sessionHtml += `
-                        <button class="session-action-btn" onclick="openOriginalUrl('${escapeHtml(session.webUrl)}')">Open URL</button>`;
+                    const webInfoDiv = document.createElement('div');
+                    webInfoDiv.className = 'session-web-info';
+                    const webIconSpan = document.createElement('span');
+                    webIconSpan.className = 'web-icon';
+                    webIconSpan.textContent = '🔗';
+                    const webTitleSpan = document.createElement('span');
+                    webTitleSpan.className = 'web-title';
+                    webTitleSpan.textContent = session.webTitle || 'Web Page';
+                    webInfoDiv.appendChild(webIconSpan);
+                    webInfoDiv.appendChild(webTitleSpan);
+                    sessionDiv.appendChild(webInfoDiv);
                 }
-                
-                sessionHtml += `
-                        <button class="session-action-btn delete" onclick="deleteSession('${sessionId}')">Delete</button>
-                    </div>
-                `;
-                
-                sessionDiv.innerHTML = sessionHtml;
+
+                const previewDiv = document.createElement('div');
+                previewDiv.className = 'session-preview';
+                previewDiv.textContent = preview;
+                sessionDiv.appendChild(previewDiv);
+
+                const actionsDiv = document.createElement('div');
+                actionsDiv.className = 'session-actions';
+
+                if (hasWebUrl) {
+                    const openBtn = document.createElement('button');
+                    openBtn.className = 'session-action-btn';
+                    openBtn.textContent = 'Open URL';
+                    openBtn.addEventListener('click', function(e) {
+                        e.stopPropagation();
+                        openOriginalUrl(session.webUrl);
+                    });
+                    actionsDiv.appendChild(openBtn);
+                }
+
+                const deleteBtn = document.createElement('button');
+                deleteBtn.className = 'session-action-btn delete';
+                deleteBtn.textContent = 'Delete';
+                deleteBtn.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    deleteSession(sessionId);
+                });
+                actionsDiv.appendChild(deleteBtn);
+                sessionDiv.appendChild(actionsDiv);
                 
                 // Add click event to load session
                 sessionDiv.addEventListener('click', function(e) {
@@ -1140,7 +1165,7 @@
         if (isComplete) {
             // If it's the final update, render the complete markdown
             const completeText = streamText + text;
-            element.innerHTML = marked.parse(completeText);
+            element.innerHTML = sanitizeMarkdownHtml(marked.parse(completeText));
             EinkbroMermaid.renderBlocks(element);
             
             // Update the session with the complete message
@@ -1160,7 +1185,7 @@
         } else {
             // For partial updates, just show the raw text as it comes in
             streamText += text;
-            element.innerHTML = marked.parse(streamText);
+            element.innerHTML = sanitizeMarkdownHtml(marked.parse(streamText));
             console.log('Streaming:', streamText);
         }
 
@@ -1176,7 +1201,7 @@
             updateStreamMessage(currentStreamMessageElement, markdown, isComplete);
         } else {
             const messageDiv = addMessage('', false);
-            messageDiv.innerHTML = marked.parse(markdown);
+            messageDiv.innerHTML = sanitizeMarkdownHtml(marked.parse(markdown));
             EinkbroMermaid.renderBlocks(messageDiv);
             //scrollToBottom();
         }
@@ -1307,6 +1332,58 @@
             hideInputHistoryPopup();
         }
     });
+
+    // Sanitize marked.parse() output before inserting into innerHTML.
+    // Strips active/dangerous elements and inline event handlers while keeping
+    // Markdown structure, links, images, tables, code blocks, and Mermaid <code class="language-mermaid">.
+    const BLOCKED_HTML_TAGS = new Set([
+        'SCRIPT', 'IFRAME', 'OBJECT', 'EMBED', 'APPLET', 'BASE', 'META',
+        'LINK', 'STYLE', 'FORM', 'INPUT', 'BUTTON', 'TEXTAREA', 'SELECT',
+        'SVG', 'MATH', 'TEMPLATE', 'NOSCRIPT'
+    ]);
+    const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[a-z0-9+/=\s]+$/i;
+
+    function isSafeMarkdownUrl(rawUrl, attrName) {
+        if (!rawUrl) return false;
+        const trimmed = rawUrl.trim();
+        if (trimmed.startsWith('#')) return true;
+        if (attrName === 'src' && SAFE_DATA_IMAGE_RE.test(trimmed)) return true;
+        try {
+            const parsed = new URL(trimmed, 'https://example.invalid');
+            return parsed.protocol === 'http:' || parsed.protocol === 'https:' || parsed.protocol === 'mailto:';
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function sanitizeMarkdownHtml(html) {
+        const doc = new DOMParser().parseFromString(html || '', 'text/html');
+        const walk = (node) => {
+            const children = Array.from(node.childNodes);
+            for (const child of children) {
+                if (child.nodeType !== Node.ELEMENT_NODE) continue;
+                if (BLOCKED_HTML_TAGS.has(child.tagName.toUpperCase())) {
+                    child.remove();
+                    continue;
+                }
+                for (const attr of Array.from(child.attributes)) {
+                    const name = attr.name.toLowerCase();
+                    if (name.startsWith('on') || name === 'srcdoc' || name === 'style') {
+                        child.removeAttribute(attr.name);
+                        continue;
+                    }
+                    if (name === 'href' || name === 'src' || name === 'xlink:href' || name === 'action' || name === 'formaction') {
+                        if (!isSafeMarkdownUrl(attr.value, name)) {
+                            child.removeAttribute(attr.name);
+                        }
+                    }
+                }
+                walk(child);
+            }
+        };
+        walk(doc.body);
+        return doc.body.innerHTML;
+    }
 
     // Function to escape HTML for safe insertion
     function escapeHtml(unsafe) {

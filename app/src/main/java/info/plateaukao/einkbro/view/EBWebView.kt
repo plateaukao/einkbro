@@ -159,7 +159,9 @@ open class EBWebView(
             toggleCookieSupport(!value)
         }
 
-    private var isForeground = false
+    @Volatile
+    var isForeground = false
+        private set
 
     // Inner scrollable container state, updated via JsWebInterface callback.
     @Volatile
@@ -193,8 +195,37 @@ open class EBWebView(
     internal var ebookTouchTemporarilyDisabled = false
     private var mouseLongPressHandled = false
 
+    @Volatile
+    var lastUserTouchElapsedMs: Long = 0L
+        private set
+
+    @Volatile
+    var hasUserInteractionOnCurrentPage: Boolean = false
+        private set
+
+    /**
+     * Consumes a recent foreground user touch (within [maxAgeMs]) so a single tap
+     * can authorize at most one JS-initiated blob download.
+     */
+    fun consumeRecentUserTouch(maxAgeMs: Long = 5_000L): Boolean {
+        val last = lastUserTouchElapsedMs
+        if (!isForeground || last <= 0L) return false
+        if (SystemClock.elapsedRealtime() - last > maxAgeMs) return false
+        lastUserTouchElapsedMs = 0L
+        return true
+    }
+
+    fun resetPageUserInteraction() {
+        hasUserInteractionOnCurrentPage = false
+        lastUserTouchElapsedMs = 0L
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_UP) {
+            lastUserTouchElapsedMs = SystemClock.elapsedRealtime()
+            hasUserInteractionOnCurrentPage = true
+        }
         // Chromium selects with a mouse without starting Android's touch ActionMode.
         // Keep native click/drag selection, and show our menu once the button is up.
         if (event.isFromSource(InputDevice.SOURCE_MOUSE)) {
@@ -337,6 +368,7 @@ open class EBWebView(
             isVerticalRead = false
             isReaderModeOn = false
             verticalLineAdvancePx = 0f
+            resetPageUserInteraction()
         }
     }
 
@@ -462,6 +494,14 @@ open class EBWebView(
         if (::jsWebInterface.isInitialized) jsWebInterface.endTranslationSession()
     }
 
+    /** Mint a per-document token for the injected blob_download_hook.js script. */
+    fun beginBlobDownloadSession(): String = jsWebInterface.beginBlobDownloadSession()
+
+    /** Invalidate the blob download hook token on navigation. */
+    fun endBlobDownloadSession() {
+        if (::jsWebInterface.isInitialized) jsWebInterface.endBlobDownloadSession()
+    }
+
     private fun setupJsWebInterface() {
         jsWebInterface = JsWebInterface(this, webViewCallback as? JsBrowserCallback)
         addJavascriptInterface(jsWebInterface, "androidApp")
@@ -520,7 +560,8 @@ open class EBWebView(
     }
 
     fun invokeUserScriptMenuCommand(fnId: String) {
-        evaluateJavascript("window.__einkbroGM && window.__einkbroGM.invokeMenu('$fnId');", null)
+        val quoted = org.json.JSONObject.quote(fnId)
+        evaluateJavascript("window.__einkbroGM && window.__einkbroGM.invokeMenu($quoted);", null)
     }
 
     fun openInNewTab(url: String) {
@@ -637,6 +678,7 @@ open class EBWebView(
         }
 
         resetState()
+        if (url != ChatWebInterface.CHAT_PAGE_URL) detachAiPage()
         currentPageUrl = url
 
         applyFaviconCover(url)
@@ -668,6 +710,8 @@ open class EBWebView(
             EBToast.show(context, R.string.toast_load_error)
             return
         }
+
+        if (processedUrl != ChatWebInterface.CHAT_PAGE_URL) detachAiPage()
 
         if (processedUrl == Constants.START_PAGE_URL) {
             BookmarkRenderer.loadStartPage(this)
@@ -738,8 +782,20 @@ open class EBWebView(
             chatWebInterface?.updateWebContent(webContent, webTitle, webUrl)
         }
 
+        chatWebInterface?.markOnChatPage(true)
         addJavascriptInterface(chatWebInterface!!, "AndroidInterface")
-        loadUrl("file:///android_asset/chat.html")
+        loadUrl(ChatWebInterface.CHAT_PAGE_URL)
+    }
+
+    /** Detaches the privileged AI chat bridge whenever leaving chat.html. */
+    fun detachAiPage() {
+        if (chatWebInterface != null || isAIPage) {
+            isAIPage = false
+            chatWebInterface?.markOnChatPage(false)
+            chatWebInterface?.disposeAgent()
+            chatWebInterface = null
+            removeJavascriptInterface("AndroidInterface")
+        }
     }
 
     fun runGptAction(gptActionInfo: ChatGPTActionInfo) {

@@ -25,6 +25,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import timber.log.Timber
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -38,6 +39,15 @@ private const val MAX_TTS_TEXT_LENGTH = 4000
 // callback name is allowed to take before it is interpolated into an
 // evaluateJavascript call (the injected monitor always passes "myCallback").
 private val JS_IDENTIFIER_REGEX = Regex("^[A-Za-z_$][A-Za-z0-9_$]*$")
+
+private val BLOCKED_BLOB_EXTENSIONS = setOf(".apk", ".xapk", ".apks", ".dex", ".sh")
+private const val ANDROID_APK_MIME = "application/vnd.android.package-archive"
+
+internal fun isBlockedBlobDownloadFile(fileName: String, mimeType: String): Boolean {
+    val lowerName = fileName.trim().lowercase()
+    if (BLOCKED_BLOB_EXTENSIONS.any { lowerName.endsWith(it) }) return true
+    return mimeType.trim().lowercase().startsWith(ANDROID_APK_MIME)
+}
 
 class JsWebInterface(
     private val webView: EBWebView,
@@ -84,8 +94,11 @@ class JsWebInterface(
     @Volatile
     private var translationToken: String? = null
 
+    @Volatile
+    private var blobDownloadToken: String? = null
+
     fun beginTranslationSession(): String {
-        val token = generateTranslationToken()
+        val token = generateSessionToken()
         translationToken = token
         return token
     }
@@ -94,7 +107,17 @@ class JsWebInterface(
         translationToken = null
     }
 
-    private fun generateTranslationToken(): String {
+    fun beginBlobDownloadSession(): String {
+        val token = generateSessionToken()
+        blobDownloadToken = token
+        return token
+    }
+
+    fun endBlobDownloadSession() {
+        blobDownloadToken = null
+    }
+
+    private fun generateSessionToken(): String {
         val bytes = ByteArray(16)
         java.security.SecureRandom().nextBytes(bytes)
         return bytes.joinToString("") { "%02x".format(it) }
@@ -318,14 +341,30 @@ class JsWebInterface(
     }
 
     @JavascriptInterface
-    fun beginBlobDownload(fileName: String?, mimeType: String?): String {
+    fun beginBlobDownload(token: String?, fileName: String?, mimeType: String?): String {
+        val activeToken = blobDownloadToken
+        if (activeToken == null || token != activeToken) {
+            Timber.w("beginBlobDownload rejected: invalid session token")
+            return ""
+        }
+        if (!webView.consumeRecentUserTouch()) {
+            Timber.w("beginBlobDownload rejected: no recent user interaction")
+            return ""
+        }
         val activity = webView.context as? android.app.Activity ?: return ""
         val safeFileName = fileName?.takeIf { it.isNotBlank() } ?: "download"
+        if (isBlockedBlobDownloadFile(safeFileName, mimeType.orEmpty())) {
+            Timber.w("beginBlobDownload rejected: blocked executable file type")
+            return ""
+        }
         return DownloadHelper.beginBlobDownload(activity, safeFileName, mimeType.orEmpty())
     }
 
     // Web Speech API bridge for assets/speech_synthesis_polyfill.js: WebView has
     // no native speechSynthesis, so the polyfill forwards page utterances here.
+    // Require foreground + prior user interaction on the current page (matching
+    // Chromium's Web Speech user-activation policy) so unprompted or background
+    // pages cannot speak or drain paid OpenAI TTS credits.
     @JavascriptInterface
     fun ttsSpeak(
         text: String,
@@ -337,6 +376,10 @@ class JsWebInterface(
     ) {
         if (!utteranceId.matches(WebSpeechHandler.UTTERANCE_ID_REGEX)) return
         if (text.isBlank() || text.length > MAX_TTS_TEXT_LENGTH) return
+        if (!webView.isForeground || !webView.hasUserInteractionOnCurrentPage) {
+            Timber.w("ttsSpeak rejected: tab not foreground or no user interaction")
+            return
+        }
         webSpeechHandler.speak(webView, text, lang, rate, pitch, voiceName, utteranceId)
     }
 

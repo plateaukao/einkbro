@@ -99,7 +99,10 @@ class WebContentPostProcessor : KoinComponent {
         }
 
         ebWebView.oncePerDocument("blob_download_hook") {
-            ebWebView.evaluateJsFile("blob_download_hook.js", withPrefix = false)
+            val token = org.json.JSONObject.quote(ebWebView.beginBlobDownloadSession())
+            val js = HelperUnit.loadAssetFile("blob_download_hook.js")
+                .replace("__BLOB_TOKEN__", token)
+            ebWebView.evaluateJavascript(js, null)
         }
 
         // https://github.com/plateaukao/einkbro/issues/537
