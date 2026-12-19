@@ -338,6 +338,7 @@ class DialogManager(
                 window?.decorView?.setViewTreeSavedStateRegistryOwner(activity as androidx.savedstate.SavedStateRegistryOwner)
             }
         dialog.show()
+        if (view is ComposeView) dialog.allowImeForComposeContent()
         return dialog
     }
 
@@ -353,6 +354,7 @@ class DialogManager(
                 window?.decorView?.setViewTreeSavedStateRegistryOwner(activity as androidx.savedstate.SavedStateRegistryOwner)
             }
         dialog.show()
+        if (view is ComposeView) dialog.allowImeForComposeContent()
         return dialog
     }
 

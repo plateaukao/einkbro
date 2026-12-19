@@ -53,6 +53,7 @@ class ShortcutEditDialog(
                             modifier = Modifier.fillMaxWidth(),
                             colors = TextFieldDefaults.outlinedTextFieldColors(
                                 textColor = MaterialTheme.colors.onBackground,
+                                cursorColor = MaterialTheme.colors.onBackground,
                             ),
                         )
                         OutlinedTextField(
@@ -62,6 +63,7 @@ class ShortcutEditDialog(
                             modifier = Modifier.fillMaxWidth(),
                             colors = TextFieldDefaults.outlinedTextFieldColors(
                                 textColor = MaterialTheme.colors.onBackground,
+                                cursorColor = MaterialTheme.colors.onBackground,
                             ),
                         )
                     }
@@ -78,7 +80,7 @@ class ShortcutEditDialog(
                 }
             },
             cancelAction = { cancelAction.invoke() }
-        )
+        ).allowImeForComposeContent()
     }
 
     @RequiresApi(Build.VERSION_CODES.O)
