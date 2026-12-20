@@ -594,4 +594,5 @@
     <string name="setting_title_border">枠線</string>
     <string name="setting_title_fill">塗りつぶし</string>
     <string name="invert_color_keep_images">画像を反転しない</string>
+    <string name="shortcut_open_as_web_app">ウェブアプリとして開く</string>
 </resources>

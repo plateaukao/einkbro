@@ -649,4 +649,5 @@
     <string name="setting_title_border">Tepi</string>
     <string name="setting_title_fill">Isian</string>
     <string name="invert_color_keep_images">Biarkan gambar tetap normal</string>
+    <string name="shortcut_open_as_web_app">Buka sebagai aplikasi web</string>
 </resources>

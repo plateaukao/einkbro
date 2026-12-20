@@ -653,4 +653,5 @@
     <string name="setting_title_border">边框</string>
     <string name="setting_title_fill">填充</string>
     <string name="invert_color_keep_images">保持图片原色</string>
+    <string name="shortcut_open_as_web_app">以网页应用打开</string>
 </resources>

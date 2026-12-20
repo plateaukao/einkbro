@@ -596,4 +596,5 @@
     <string name="setting_title_border">Kant</string>
     <string name="setting_title_fill">Fyld</string>
     <string name="invert_color_keep_images">Behold normale billeder</string>
+    <string name="shortcut_open_as_web_app">Åbn som webapp</string>
 </resources>

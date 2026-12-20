@@ -40,6 +40,7 @@ import info.plateaukao.einkbro.view.dialog.OpenWithDialog
 import java.io.File
 import androidx.compose.ui.text.AnnotatedString
 import info.plateaukao.einkbro.R
+import info.plateaukao.einkbro.activity.BrowserActivity
 import info.plateaukao.einkbro.activity.EpubReaderActivity
 import info.plateaukao.einkbro.activity.WebAppActivity
 import info.plateaukao.einkbro.util.Constants
@@ -157,19 +158,36 @@ object HelperUnit {
     fun applyTheme(context: Context) = context.setTheme(R.style.AppTheme)
 
 
+    @JvmStatic
+    internal fun buildShortcutIntent(
+        context: Context,
+        uri: Uri,
+        label: String,
+        isWebApp: Boolean,
+    ): Intent {
+        val target = if (isWebApp) WebAppActivity::class.java else BrowserActivity::class.java
+        return Intent(context, target).apply {
+            action = Intent.ACTION_VIEW
+            data = uri
+            if (isWebApp) putExtra(Intent.EXTRA_TITLE, label)
+        }
+    }
+
     @RequiresApi(Build.VERSION_CODES.O)
     @JvmStatic
-    fun createShortcut(context: Context, title: String?, url: String?, bitmap: Bitmap?) {
+    fun createShortcut(
+        context: Context,
+        title: String?,
+        url: String?,
+        bitmap: Bitmap?,
+        isWebApp: Boolean = false,
+    ) {
         val url = url ?: return
         val uri = Uri.parse(url)
         if (uri.scheme !in listOf("http", "https") || uri.host.isNullOrBlank()) return
         val label = title?.takeIf { it.isNotBlank() } ?: uri.host!!
         try {
-            val intent = Intent(context, WebAppActivity::class.java).apply {
-                action = Intent.ACTION_VIEW
-                data = uri
-                putExtra(Intent.EXTRA_TITLE, label)
-            }
+            val intent = buildShortcutIntent(context, uri, label, isWebApp)
 
             val shortcutManager =
                 context.getSystemService(ShortcutManager::class.java) ?: return
@@ -180,7 +198,8 @@ object HelperUnit {
             }
 
             if (shortcutManager.isRequestPinShortcutSupported) {
-                val pinShortcutInfo = ShortcutInfo.Builder(context, uri.toString())
+                val shortcutId = if (isWebApp) "webapp:$uri" else uri.toString()
+                val pinShortcutInfo = ShortcutInfo.Builder(context, shortcutId)
                     .setShortLabel(label)
                     .setLongLabel(label)
                     .setIcon(icon)

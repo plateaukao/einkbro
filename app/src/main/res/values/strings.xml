@@ -743,4 +743,5 @@
     <string name="setting_title_border">Border</string>
     <string name="setting_title_fill">Fill</string>
     <string name="invert_color_keep_images">Keep images normal</string>
+    <string name="shortcut_open_as_web_app">Open as web app</string>
 </resources>

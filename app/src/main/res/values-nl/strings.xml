@@ -596,4 +596,5 @@
     <string name="setting_title_border">Rand</string>
     <string name="setting_title_fill">Vulling</string>
     <string name="invert_color_keep_images">Afbeeldingen normaal houden</string>
+    <string name="shortcut_open_as_web_app">Openen als webapp</string>
 </resources>

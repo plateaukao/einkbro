@@ -588,4 +588,5 @@
     <string name="setting_title_border">Bordo</string>
     <string name="setting_title_fill">Riempimento</string>
     <string name="invert_color_keep_images">Mantieni immagini normali</string>
+    <string name="shortcut_open_as_web_app">Apri come app web</string>
 </resources>

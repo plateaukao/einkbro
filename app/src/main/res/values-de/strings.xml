@@ -589,4 +589,5 @@ Dies zu deaktivieren ist sicherer, schneller und spart Datenvolumen. Manche Inha
     <string name="setting_title_border">Rahmen</string>
     <string name="setting_title_fill">Füllung</string>
     <string name="invert_color_keep_images">Bilder nicht invertieren</string>
+    <string name="shortcut_open_as_web_app">Als Web-App öffnen</string>
 </resources>

@@ -587,4 +587,5 @@
     <string name="setting_title_border">Borda</string>
     <string name="setting_title_fill">Preenchimento</string>
     <string name="invert_color_keep_images">Manter imagens normais</string>
+    <string name="shortcut_open_as_web_app">Abrir como aplicativo da web</string>
 </resources>

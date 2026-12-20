@@ -596,4 +596,5 @@
     <string name="setting_title_border">Περίγραμμα</string>
     <string name="setting_title_fill">Γέμισμα</string>
     <string name="invert_color_keep_images">Διατήρηση κανονικών εικόνων</string>
+    <string name="shortcut_open_as_web_app">Άνοιγμα ως εφαρμογή ιστού</string>
 </resources>

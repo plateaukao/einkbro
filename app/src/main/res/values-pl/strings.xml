@@ -588,4 +588,5 @@
     <string name="setting_title_border">Obramowanie</string>
     <string name="setting_title_fill">Wypełnienie</string>
     <string name="invert_color_keep_images">Zachowaj normalne obrazy</string>
+    <string name="shortcut_open_as_web_app">Otwórz jako aplikację internetową</string>
 </resources>

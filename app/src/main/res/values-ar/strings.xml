@@ -596,4 +596,5 @@
     <string name="setting_title_border">الحد</string>
     <string name="setting_title_fill">التعبئة</string>
     <string name="invert_color_keep_images">إبقاء الصور بألوانها الأصلية</string>
+    <string name="shortcut_open_as_web_app">الفتح كتطبيق ويب</string>
 </resources>
