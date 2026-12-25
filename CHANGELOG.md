@@ -1,3 +1,19 @@
+### 16.8.0
+#### Features
+* Home-screen shortcuts: open web app shortcuts in standalone site windows and distinguish web app shortcuts from regular browser shortcuts (#649)
+* Invert color: add an option to keep images normal when inverting page colors (#652)
+
+#### Improvements
+* Performance & security: trim unused dependencies, share OkHttpClient, load favicons asynchronously, fix lifecycle leaks, and harden JS bridges, chat rendering, backup imports, and userscript redirects
+
+#### Fixes
+* WebView: allow `blob:`, `data:`, and `about:` URLs to load natively in WebView (fixes sandboxed web app iframes) and defer background renderer crash recovery
+* Userscripts: enforce per-site match rules and per-API `@grant` permissions
+* Mouse: support text selection and link context menus
+* UI & dialogs: allow software keyboard in Compose AlertDialogs (including the shortcut editor), keep editor actions above system bars and keyboard, and keep the top toolbar and tab bar below the status bar on the start page (#655)
+
+---
+
 ### 16.7.1
 #### Features
 * Reader mode: optional Jev smart extraction filters out navigation, advertisements, related content, and comments with a configured TypeSafe API key

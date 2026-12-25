@@ -79,6 +79,26 @@
 <h2 id="changelog">Changelog</h2>
 
 <div class="changelog-version">
+<h3>16.8.0</h3>
+<h4>Features</h4>
+<ul>
+<li>Home-screen shortcuts: open web app shortcuts in standalone site windows and distinguish web app shortcuts from regular browser shortcuts (#649)</li>
+<li>Invert color: add an option to keep images normal when inverting page colors (#652)</li>
+</ul>
+<h4>Improvements</h4>
+<ul>
+<li>Performance &amp; security: trim unused dependencies, share OkHttpClient, load favicons asynchronously, fix lifecycle leaks, and harden JS bridges, chat rendering, backup imports, and userscript redirects</li>
+</ul>
+<h4>Fixes</h4>
+<ul>
+<li>WebView: allow <code>blob:</code>, <code>data:</code>, and <code>about:</code> URLs to load natively in WebView (fixes sandboxed web app iframes) and defer background renderer crash recovery</li>
+<li>Userscripts: enforce per-site match rules and per-API <code>@grant</code> permissions</li>
+<li>Mouse: support text selection and link context menus</li>
+<li>UI &amp; dialogs: allow software keyboard in Compose AlertDialogs (including the shortcut editor), keep editor actions above system bars and keyboard, and keep the top toolbar and tab bar below the status bar on the start page (#655)</li>
+</ul>
+</div>
+
+<div class="changelog-version">
 <h3>16.7.1</h3>
 <h4>Features</h4>
 <ul>

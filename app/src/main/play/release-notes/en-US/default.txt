@@ -1,5 +1,5 @@
-• Optional Jev smart reader extraction with a TypeSafe API key
-• Keep original pages accessible after opening popups
-• Avoid stale WebViews after removing tabs
-• Restore dictionary translation
-• Handle missing custom font documents without crashing
+• Standalone home-screen web app windows, distinguishing web apps from browser shortcuts
+• Option to keep images uninverted when inverting page colors
+• Mouse text selection and right-click link context menus
+• Allow blob:, data:, and about: iframe loads (fixes sandboxed web app spaces)
+• Security hardening for userscripts, JS bridges, backups, plus dialog keyboard, inset, and crash-recovery fixes
