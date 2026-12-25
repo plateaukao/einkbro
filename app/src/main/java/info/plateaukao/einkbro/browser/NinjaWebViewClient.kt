@@ -438,9 +438,13 @@ class EBWebViewClient(
     }
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-        handleUri(view, request.url)
+        handleUri(view, request.url, request.isForMainFrame)
 
-    private fun handleUri(webView: WebView, uri: Uri): Boolean {
+    private fun handleUri(
+        webView: WebView,
+        uri: Uri,
+        isForMainFrame: Boolean = true,
+    ): Boolean {
         val url = uri.toString()
         Log.d("ebWebViewClient", "handleUri: $url")
 
@@ -496,8 +500,12 @@ class EBWebViewClient(
             return true
         }
 
+        if (isWebViewInternalUrl(url)) {
+            return false
+        }
+
         if (url.startsWith("http")) {
-            if (isUserScriptUrl(url)) {
+            if (isForMainFrame && isUserScriptUrl(url)) {
                 offerUserScriptInstall(url)
                 return true
             }
@@ -506,7 +514,7 @@ class EBWebViewClient(
             // Chromium reload the *current* page, racing the link navigation —
             // so take the navigation over instead: loadUrl applies the UA for
             // the target and then loads it.
-            if (ebWebView.desktopModeChanged(url)) {
+            if (isForMainFrame && ebWebView.desktopModeChanged(url)) {
                 ebWebView.loadUrl(url)
                 return true
             }
@@ -810,6 +818,15 @@ class EBWebViewClient(
         // (see WebViewConfigApplier.toggleCookieSupport).
         @Volatile
         internal var lastAcceptCookies: Boolean? = null
+
+        // Schemes that WebView must load natively (including inside subframes,
+        // e.g. sandboxed blob: iframes) rather than forwarding to ACTION_VIEW.
+        private val WEBVIEW_INTERNAL_SCHEMES = setOf("blob", "data", "about")
+
+        internal fun isWebViewInternalUrl(url: String): Boolean {
+            val scheme = url.substringBefore(':', missingDelimiterValue = "").lowercase()
+            return scheme in WEBVIEW_INTERNAL_SCHEMES
+        }
 
         private val ANALYTICS_DOMAINS = listOf(
             "google-analytics.com",
